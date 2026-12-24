@@ -1,39 +1,38 @@
-﻿@using ECC.Data.Models;
+@using ECC.Data.Models
 
 <div class="card mb-1">
-	<div class="card-body" style="@rowItemStyle">
-		<div class="row" @onclick="ToggleItemChecked" >
-			<div class="col">
-				<h5 class="card-title">@item.Description</h5>
-				<p>@item.Notes</p>
-			</div>
-			<div class="col text-end">
-				<h5 class="card-title">@item.Value</h5>
-			</div>
-			<div class="col-1 text-center">
-				@if (item.Checked)
-				{
-					<img src="/images/check.png" width="35px"/>
-				}
-			</div>
-		</div>
-		
-	</div>
+    <div class="card-body" style="@rowItemStyle">
+        <div class="row" @onclick="ToggleItemChecked">
+            <div class="col">
+                <h5 class="card-title">@Item?.Description</h5>
+                <p>@Item?.Notes</p>
+            </div>
+            <div class="col text-end">
+                <h5 class="card-title">@Item?.Value</h5>
+            </div>
+            <div class="col-1 text-center">
+                @if (Item?.Checked == true)
+                {
+                    <img src="/images/check.png" width="35px" alt="checked" />
+                }
+            </div>
+        </div>
+    </div>
 </div>
 
-
 @code {
-	[Parameter]
-	public ChecklistItem? item { get; set; }
+    [Parameter]
+    public ChecklistItem? Item { get; set; }
 
-	private string rowItemStyle = "";
+    private string rowItemStyle = "";
 
-	private void ToggleItemChecked()
-	{
-		item.Checked = !item.Checked;
-		if (item.Checked)
-			rowItemStyle = "background-color: #92ffa047;";
-		else
-			rowItemStyle = "";
-	}
+    private void ToggleItemChecked()
+    {
+        if (Item == null) return;
+        Item.Checked = !Item.Checked;
+        if (Item.Checked)
+            rowItemStyle = "background-color: #92ffa047;";
+        else
+            rowItemStyle = "";
+    }
 }

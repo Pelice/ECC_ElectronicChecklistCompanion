@@ -1,8 +1,6 @@
-using Ecc.Core;
 using ECC.Core;
 using ECC.Data;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
+using ECC.Web.Components;
 using NLog;
 using NLog.Web;
 
@@ -10,63 +8,67 @@ var logger = NLog.LogManager.Setup().LoadConfigurationFromAppSettings().GetCurre
 
 try
 {
-	var builder = WebApplication.CreateBuilder(args);
+    var builder = WebApplication.CreateBuilder(args);
 
-	builder.Services.AddRazorPages();
-	builder.Services.AddServerSideBlazor();
+    // Add services to the container.
+    builder.Services.AddRazorComponents()
+        .AddInteractiveServerComponents();
 
-	// NLog: Setup NLog for Dependency injection
-	builder.Logging.ClearProviders();
-	builder.Host.UseNLog();
+    // NLog: Setup NLog for Dependency injection
+    builder.Logging.ClearProviders();
+    builder.Host.UseNLog();
 
-	string checklistFolder =  Path.Combine(builder.Environment.ContentRootPath, "Checklists");
-	logger.Info($"Checlist folder: {checklistFolder}");
+    builder.Services.AddSingleton<NLog.ILogger>(logger);
 
-	builder.Services.AddSingleton<NLog.ILogger>( logger );
+    // SQLite storage
+    string storageFolder = Path.Combine(builder.Environment.ContentRootPath, "Storage");
+    if (builder.Environment.IsDevelopment())
+    {
+        var parent = Directory.GetParent(builder.Environment.ContentRootPath)?.FullName;
+        if (!string.IsNullOrEmpty(parent))
+            storageFolder = Path.Combine(parent, "Storage");
+    }
 
-	//old checklist on file manager
-	//IChecklistManager checklistFileManager = new ChecklistFileManager(checklistFolder, logger);
+    string databaseFileName = "database.db";
+    if (!File.Exists(Path.Combine(storageFolder, databaseFileName)))
+    {
+        logger.Error($"Database file {databaseFileName} not found in folder {storageFolder}");
+        return;
+    }
 
-	//checklists using SQL Lite
-	string storageFolder = Path.Combine(builder.Environment.ContentRootPath, "Storage");
-	if (builder.Environment.IsDevelopment()) {
-		var parent = Directory.GetParent(builder.Environment.ContentRootPath).FullName.ToString();
-		storageFolder = Path.Combine(parent, "Storage");
-	}
+    var sqliteStorage = new SQLiteStorageManager(storageFolder, databaseFileName);
+    IChecklistManager checklistManager = new ChecklistSqlManager(sqliteStorage);
+    builder.Services.AddSingleton<IChecklistManager>(checklistManager);
 
-	string databaseFileName = "database.db";
-	if (!File.Exists(Path.Combine(storageFolder, databaseFileName))){
-		logger.Error($"Database file {databaseFileName} not found in folder {storageFolder}");
-		return;
-	}
-	var sqliteStorage = new SQLiteStorageManager(storageFolder, databaseFileName);
+    var app = builder.Build();
 
-	IChecklistManager checklistFileManager = new ChecklistSqlManager(sqliteStorage);
-	builder.Services.AddSingleton<IChecklistManager>(checklistFileManager);
+    // Configure the HTTP request pipeline.
+    if (!app.Environment.IsDevelopment())
+    {
+        app.UseExceptionHandler("/Error", createScopeForErrors: true);
+        app.UseHsts();
+    }
 
-	//Utils.ChecklistFileExampleGeneration(checklistFolder);
+    app.UseHttpsRedirection();
 
-	var app = builder.Build();
+    app.UseStaticFiles();
+    app.UseAntiforgery();
 
-	app.UseStaticFiles();
+    app.MapRazorComponents<App>()
+        .AddInteractiveServerRenderMode();
 
-	app.UseRouting();
+    app.Run();
 
-	app.MapBlazorHub();
-	app.MapFallbackToPage("/_Host");
-
-	app.Run();
-
-	logger.Debug("init complete");
+    logger.Debug("init complete");
 }
 catch (Exception exception)
 {
-	// NLog: catch setup errors
-	logger.Error(exception, "Stopped program because of exception");
-	throw;
+    // NLog: catch setup errors
+    logger.Error(exception, "Stopped program because of exception");
+    throw;
 }
 finally
 {
-	// Ensure to flush and stop internal timers/threads before application-exit (Avoid segmentation fault on Linux)
-	NLog.LogManager.Shutdown();
+    // Ensure to flush and stop internal timers/threads before application-exit (Avoid segmentation fault on Linux)
+    NLog.LogManager.Shutdown();
 }

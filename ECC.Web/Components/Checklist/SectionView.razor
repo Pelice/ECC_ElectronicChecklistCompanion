@@ -1,22 +1,19 @@
-﻿@using ECC.Data.Models;
-
+@using ECC.Data.Models
 
 <div class="card mt-2 mb-2">
-	<div class="card-body">
-		<h5 class="card-title">@sectionName</h5>
-		@foreach (var i in checklistItems)
-		{
-			<ChecklistItemView item="@i" />
-		}
-	</div>
+    <div class="card-body">
+        <h5 class="card-title">@SectionName</h5>
+        @foreach (var i in ChecklistItems)
+        {
+            <ChecklistItemView Item="i" />
+        }
+    </div>
 </div>
 
 @code {
-	[Parameter]
-	public string sectionName { get; set; }
+    [Parameter]
+    public string? SectionName { get; set; }
 
-	[Parameter]
-	public List<ChecklistItem> checklistItems { get; set; } = new List<ChecklistItem>();
-
-
+    [Parameter]
+    public List<ChecklistItem> ChecklistItems { get; set; } = new List<ChecklistItem>();
 }

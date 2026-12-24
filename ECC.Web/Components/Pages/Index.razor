@@ -1,0 +1,41 @@
+@page "/"
+@rendermode InteractiveServer
+@using ECC.Core
+@using ECC.Data.Models
+@inject IChecklistManager _manager
+@inject ILogger<Index> _logger
+
+<PageTitle>Home - ECC</PageTitle>
+
+<section class="py-5 text-center container">
+    <div class="row py-lg-5">
+        <div class="col-lg-6 col-md-8 mx-auto">
+            <h1 class="fw-light">Electronic Checklist Companion</h1>
+            <p class="lead text-muted">Companion app for flight simmer for a more easy managent of checklists.</p>
+        </div>
+    </div>
+</section>
+<section class="py-2 container">
+    <ECC.Web.Components.Index.AircraftChecklistList list="airplaneChecklistList" />
+</section>
+
+@code {
+    private List<Airplane> airplaneChecklistList = new List<Airplane>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadList();
+    }
+
+    private async Task ReloadList()
+    {
+        try
+        {
+            airplaneChecklistList = await _manager.GetAvailableAirplaneChecklists();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading checklists");
+        }
+    }
+}

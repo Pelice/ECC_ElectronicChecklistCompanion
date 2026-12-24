@@ -1,5 +1,6 @@
 // ECC sortable: HTML5 drag & drop for reordering list rows.
-// Notifies .NET via DotNetObjectReference when the order changes.
+// Only the drag handle (.drag-handle) is draggable, so clicks on buttons/inputs
+// inside the row always work. Notifies .NET via DotNetObjectReference on drop.
 // Cleanups are tracked PER CONTAINER so multiple sections can be sortable at once.
 window.eccSortable = {
     _cleanupsByContainer: {},
@@ -17,17 +18,19 @@ window.eccSortable = {
             return;
         }
 
-        const rows = container.querySelectorAll('.sortable-item');
-        console.log('[eccSortable] Initializing', containerSelector, 'with', rows.length, 'rows');
+        const handles = container.querySelectorAll('.drag-handle');
+        console.log('[eccSortable] Initializing', containerSelector, 'with', handles.length, 'handles');
 
         let draggedRow = null;
         const cleanups = [];
 
         const onDragStart = (e) => {
-            draggedRow = e.currentTarget;
+            const handle = e.currentTarget;
+            draggedRow = handle.closest('.sortable-item');
+            if (!draggedRow) return;
             draggedRow.classList.add('dragging');
             e.dataTransfer.effectAllowed = 'move';
-            e.dataTransfer.setData('text/plain', draggedRow.dataset.itemIndex);
+            e.dataTransfer.setData('text/plain', handle.dataset.itemIndex);
         };
 
         const onDragEnd = (e) => {
@@ -50,9 +53,9 @@ window.eccSortable = {
         const onDrop = (e) => {
             e.preventDefault();
             if (!draggedRow) return;
-            // Read the new order of item indices from the DOM
-            const currentRows = Array.from(container.querySelectorAll('.sortable-item'));
-            const newOrder = currentRows.map(r => parseInt(r.dataset.itemIndex, 10));
+            // Read the new order of item indices from the DOM (via handles)
+            const currentHandles = Array.from(container.querySelectorAll('.drag-handle'));
+            const newOrder = currentHandles.map(h => parseInt(h.dataset.itemIndex, 10));
             const sectionIndex = parseInt(container.dataset.sectionIndex, 10);
             console.log('[eccSortable] Drop detected, new order:', newOrder);
             dotNetRef.invokeMethodAsync('OnItemsReordered', sectionIndex, newOrder);
@@ -70,17 +73,21 @@ window.eccSortable = {
             }, { offset: Number.NEGATIVE_INFINITY }).element;
         }
 
-        rows.forEach(row => {
-            row.addEventListener('dragstart', onDragStart);
-            row.addEventListener('dragend', onDragEnd);
-            row.addEventListener('dragover', onDragOver);
-            row.addEventListener('drop', onDrop);
+        handles.forEach(handle => {
+            handle.addEventListener('dragstart', onDragStart);
+            handle.addEventListener('dragend', onDragEnd);
             cleanups.push(() => {
-                row.removeEventListener('dragstart', onDragStart);
-                row.removeEventListener('dragend', onDragEnd);
-                row.removeEventListener('dragover', onDragOver);
-                row.removeEventListener('drop', onDrop);
+                handle.removeEventListener('dragstart', onDragStart);
+                handle.removeEventListener('dragend', onDragEnd);
             });
+        });
+
+        // dragover/drop on the container (once)
+        container.addEventListener('dragover', onDragOver);
+        container.addEventListener('drop', onDrop);
+        cleanups.push(() => {
+            container.removeEventListener('dragover', onDragOver);
+            container.removeEventListener('drop', onDrop);
         });
 
         window.eccSortable._cleanupsByContainer[containerSelector] = cleanups;

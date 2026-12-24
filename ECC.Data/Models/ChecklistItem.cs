@@ -8,10 +8,10 @@ namespace ECC.Data.Models
         public string? Description { get; set; }
         public string? Value { get; set; }
         public string? Notes { get; set; }
-        public string? Image { get; set; }
         public bool Checked { get; set; } = false;
         public string TextColor { get; set; } = string.Empty;
         public string TextBackgroundColor { get; set; } = string.Empty;
+        public string? Image { get; set; }
         public bool TextBold { get; set; }
         public string itemId => $"{Description?.Replace(" ", "").ToLower()}";
         public string? SimConnect_VarID { get; set; }

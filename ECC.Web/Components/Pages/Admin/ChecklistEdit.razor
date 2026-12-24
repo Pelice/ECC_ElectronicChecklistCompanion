@@ -1,12 +1,12 @@
 @page "/admin/checklist/new"
 @page "/admin/checklist/{ChecklistId:int}/edit"
-@rendermode InteractiveServer
 @implements IDisposable
 @using ECC.Core
 @using ECC.Data.Models
 @inject IChecklistAdminManager _admin
 @inject NavigationManager _nav
 @inject IJSRuntime _js
+@inject IDialogService _dialog
 @inject ILogger<ChecklistEdit> _logger
 
 <PageTitle>@(IsNew ? "New checklist" : "Edit checklist") - ECC</PageTitle>
@@ -54,25 +54,61 @@
                         var itemIndex = i;
                         var item = section.ChecklistItems[i];
 
-                        <div class="sortable-item" draggable="true" data-item-index="@itemIndex">
+                        <div class="sortable-item" data-item-index="@itemIndex">
                             <MudGrid Spacing="1" Class="mb-1 align-center">
-                                <MudItem xs="1" Class="drag-handle d-flex align-center justify-center">
-                                    <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Color="Color.Secondary" Size="Size.Small" />
+                                <MudItem xs="1" Class="d-flex align-center justify-center">
+                                    <div class="drag-handle" draggable="true" data-item-index="@itemIndex" title="Drag to reorder">
+                                        <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Color="Color.Secondary" Size="Size.Small" />
+                                    </div>
                                 </MudItem>
-                                <MudItem xs="11" md="3">
+                                <MudItem xs="10" md="3">
                                     <MudTextField @bind-Value="item.Description" Label="Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 </MudItem>
                                 <MudItem xs="6" md="2">
                                     <MudTextField @bind-Value="item.Value" Label="Value" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 </MudItem>
-                                <MudItem xs="6" md="5">
+                                <MudItem xs="6" md="4">
                                     <MudTextField @bind-Value="item.Notes" Label="Notes" Variant="Variant.Outlined" Margin="Margin.Dense" />
                                 </MudItem>
-                                <MudItem xs="12" md="1" Class="d-flex justify-end">
+                                <MudItem xs="12" md="2" Class="d-flex justify-end align-center">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Tune" Size="Size.Small"
+                                                   Color="@(_expandedItems.Contains($"{sectionIdx}-{itemIndex}") ? Color.Primary : Color.Default)"
+                                                   Title="Advanced settings"
+                                                   OnClick="@(() => ToggleItemAdvanced(sectionIdx, itemIndex))" />
                                     <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
                                                    OnClick="@(() => RemoveItem(sectionIdx, itemIndex))" />
                                 </MudItem>
                             </MudGrid>
+
+                            @* Advanced settings panel *@
+                            @if (_expandedItems.Contains($"{sectionIdx}-{itemIndex}"))
+                            {
+                                <MudPaper Elevation="0" Class="pa-3 mb-2 advanced-panel">
+                                    <MudGrid Spacing="2">
+                                        <MudItem xs="12" md="4">
+                                            <MudText Typo="Typo.subtitle2" Class="mb-2">Style</MudText>
+                                            <MudTextField @bind-Value="item.TextColor" Label="Text color (CSS)" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.TextBackgroundColor" Label="Background color (CSS)" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudCheckBox @bind-Value="item.TextBold" Label="Bold text" Dense="true" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.Image" Label="Image path" Margin="Margin.Dense" />
+                                        </MudItem>
+                                        <MudItem xs="12" md="4">
+                                            <MudText Typo="Typo.subtitle2" Class="mb-2">SimConnect</MudText>
+                                            <MudTextField @bind-Value="item.SimConnect_VarID" Label="Var ID" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.SimConnect_ExpectedExactValue" Label="Expected exact value" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.SimConnect_ExpectedMinValue" Label="Expected min value" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.SimConnect_ExpectedMaxValue" Label="Expected max value" Margin="Margin.Dense" />
+                                        </MudItem>
+                                        <MudItem xs="12" md="4">
+                                            <MudText Typo="Typo.subtitle2" Class="mb-2">FSUIPC</MudText>
+                                            <MudTextField @bind-Value="item.Fsuipc_VarID" Label="Var ID" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.Fsuipc_ExpectedExactValue" Label="Expected exact value" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.Fsuipc_ExpectedMinValue" Label="Expected min value" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudTextField @bind-Value="item.Fsuipc_ExpectedMaxValue" Label="Expected max value" Margin="Margin.Dense" />
+                                        </MudItem>
+                                    </MudGrid>
+                                </MudPaper>
+                            }
                         </div>
                     }
                 </div>
@@ -118,6 +154,7 @@
     private bool _sortableDirty = true;
     private string? _errorMessage;
     private DotNetObjectReference<ChecklistEdit>? _dotNetRef;
+    private readonly HashSet<string> _expandedItems = new();
 
     protected override void OnInitialized()
     {
@@ -230,10 +267,30 @@
         _sortableDirty = true;
     }
 
-    private void RemoveSection(int index)
+    private async Task RemoveSection(int index)
     {
-        _model.Sections.RemoveAt(index);
-        _sortableDirty = true;
+        try
+        {
+            _logger.LogInformation("RemoveSection clicked: {Index}", index);
+            var section = _model.Sections[index];
+            bool? confirmed = await _dialog.ShowMessageBox(
+                "Delete section",
+                $"Delete section '{section.SectionName}' and all its {section.ChecklistItems.Count} items? This cannot be undone.",
+                yesText: "Delete", cancelText: "Cancel");
+
+            _logger.LogInformation("RemoveSection confirmed: {Confirmed}", confirmed);
+
+            if (confirmed == true)
+            {
+                _model.Sections.RemoveAt(index);
+                _sortableDirty = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in RemoveSection");
+            _errorMessage = $"Delete failed: {ex.Message}";
+        }
     }
 
     private void AddItem(int sectionIndex)
@@ -262,10 +319,39 @@
         _sortableDirty = true;
     }
 
-    private void RemoveItem(int sectionIndex, int itemIndex)
+    private async Task RemoveItem(int sectionIndex, int itemIndex)
     {
-        _model.Sections[sectionIndex].ChecklistItems.RemoveAt(itemIndex);
-        _sortableDirty = true;
+        try
+        {
+            _logger.LogInformation("RemoveItem clicked: {Section}/{Item}", sectionIndex, itemIndex);
+            var item = _model.Sections[sectionIndex].ChecklistItems[itemIndex];
+            bool? confirmed = await _dialog.ShowMessageBox(
+                "Delete item",
+                $"Delete item '{item.Description}'? This cannot be undone.",
+                yesText: "Delete", cancelText: "Cancel");
+
+            _logger.LogInformation("RemoveItem confirmed: {Confirmed}", confirmed);
+
+            if (confirmed == true)
+            {
+                _model.Sections[sectionIndex].ChecklistItems.RemoveAt(itemIndex);
+                _sortableDirty = true;
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error in RemoveItem");
+            _errorMessage = $"Delete failed: {ex.Message}";
+        }
+    }
+
+    private void ToggleItemAdvanced(int sectionIndex, int itemIndex)
+    {
+        var key = $"{sectionIndex}-{itemIndex}";
+        if (!_expandedItems.Add(key))
+        {
+            _expandedItems.Remove(key);
+        }
     }
 
     private async Task Save()

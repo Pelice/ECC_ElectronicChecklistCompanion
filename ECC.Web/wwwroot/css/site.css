@@ -101,4 +101,10 @@
     cursor: grab;
 }
 
+.advanced-panel {
+    background-color: #f5f5f5;
+    border: 1px dashed #b0b0b0;
+    border-radius: 4px;
+}
+
 

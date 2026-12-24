@@ -1,7 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using ECC.Data.Models;
-using NLog;
+using Serilog;
 
 namespace ECC.Core
 {
@@ -46,7 +46,7 @@ namespace ECC.Core
                     var existId = _airplanes.Any(x => x.AirplaneId == airplane.AirplaneId);
                     if (existId)
                     {
-                        _logger.Warn($"Unable to use file {file}: checklist Name already exists (ignoring spaces)");
+                        _logger.Warning("Unable to use file {FilePath}: checklist name already exists (ignoring spaces)", file);
                         continue;
                     }
 

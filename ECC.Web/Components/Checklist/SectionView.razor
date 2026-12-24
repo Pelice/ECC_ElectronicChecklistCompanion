@@ -1,14 +1,13 @@
 @using ECC.Data.Models
 
-<div class="card mt-2 mb-2">
-    <div class="card-body">
-        <h5 class="card-title">@SectionName</h5>
-        @foreach (var i in ChecklistItems)
-        {
-            <ChecklistItemView Item="i" />
-        }
-    </div>
-</div>
+<MudPaper Elevation="2" Class="ma-2 pa-4 section-card">
+    <MudText Typo="Typo.h5" Color="Color.Primary" Class="mb-3 section-title">@SectionName</MudText>
+    <MudDivider Class="mb-3" />
+    @foreach (var i in ChecklistItems)
+    {
+        <ChecklistItemView Item="i" />
+    }
+</MudPaper>
 
 @code {
     [Parameter]

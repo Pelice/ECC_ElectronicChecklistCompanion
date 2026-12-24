@@ -1,38 +1,39 @@
 @using ECC.Data.Models
 
-<div class="card mb-1">
-    <div class="card-body" style="@rowItemStyle">
-        <div class="row" @onclick="ToggleItemChecked">
-            <div class="col">
-                <h5 class="card-title">@Item?.Description</h5>
-                <p>@Item?.Notes</p>
-            </div>
-            <div class="col text-end">
-                <h5 class="card-title">@Item?.Value</h5>
-            </div>
-            <div class="col-1 text-center">
-                @if (Item?.Checked == true)
-                {
-                    <img src="/images/check.png" width="35px" alt="checked" />
-                }
-            </div>
-        </div>
-    </div>
-</div>
+<MudPaper Elevation="@(_itemChecked ? 3 : 1)"
+          Class="ma-1 pa-3"
+          Style="@rowItemStyle"
+          @onclick="ToggleItemChecked">
+    <MudGrid>
+        <MudItem xs="8">
+            <MudText Typo="Typo.h6">@Item?.Description</MudText>
+            @if (!string.IsNullOrEmpty(Item?.Notes))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@Item?.Notes</MudText>
+            }
+        </MudItem>
+        <MudItem xs="3" Class="d-flex align-center">
+            <MudText Typo="Typo.h6" Class="ml-auto">@Item?.Value</MudText>
+        </MudItem>
+        <MudItem xs="1" Class="d-flex align-center justify-center">
+            @if (Item?.Checked == true)
+            {
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" />
+            }
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 @code {
     [Parameter]
     public ChecklistItem? Item { get; set; }
 
-    private string rowItemStyle = "";
+    private bool _itemChecked => Item?.Checked == true;
+    private string rowItemStyle => _itemChecked ? "background-color: #92ffa047;" : "";
 
     private void ToggleItemChecked()
     {
         if (Item == null) return;
         Item.Checked = !Item.Checked;
-        if (Item.Checked)
-            rowItemStyle = "background-color: #92ffa047;";
-        else
-            rowItemStyle = "";
     }
 }

@@ -1,191 +1,109 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Dapper;
 using ECC.Data.Models;
-using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
 
 namespace ECC.Data
 {
-	public class SQLiteStorageManager
-	{
-		private string? _dbCnn = null;
+    public class SQLiteStorageManager : ISQLiteStorageManager
+    {
+        private readonly string _dbPath;
 
-		public SQLiteStorageManager(string folder, string dbname)
-		{
-			var dbFile = Path.Combine(folder, dbname);
-			if (File.Exists(dbFile))
-			{
-				_dbCnn = $"Data Source={dbFile};";
-			}
-			else
-				throw new Exception($"Db file {dbFile} not found!");
-		}
+        public SQLiteStorageManager(string folder, string dbname)
+        {
+            var dbFile = Path.Combine(folder, dbname);
+            if (!File.Exists(dbFile))
+                throw new Exception($"Db file {dbFile} not found!");
 
-		public async Task<List<Airplane>> GetAirplanesListAsync()
-		{
-			List<Airplane> result = new List<Airplane>();
+            _dbPath = dbFile;
+        }
 
-			string sql  = @"
-select 
-	AirplaneId,
-	AirplaneName,
-	SimConnectName
-from Airplanes
-";
-			using (var db = new SqliteConnection(_dbCnn))
-			{
-				db.Open();
+        private AppDbContext CreateContext()
+        {
+            var options = new DbContextOptionsBuilder<AppDbContext>()
+                .UseSqlite($"Data Source={_dbPath}")
+                .Options;
+            return new AppDbContext(options);
+        }
 
-				result = (await db.QueryAsync<Airplane>(sql)).ToList();
-			}
+        public async Task<List<Airplane>> GetAirplanesListAsync()
+        {
+            using var db = CreateContext();
+            return await db.Airplanes
+                .AsNoTracking()
+                .ToListAsync();
+        }
 
-			return result;
-		}
+        private async Task<Airplane?> GetAirplaneDataAsync(int airplaneId)
+        {
+            using var db = CreateContext();
+            return await db.Airplanes
+                .AsNoTracking()
+                .FirstOrDefaultAsync(a => a.AirplaneId == airplaneId);
+        }
 
-		private async Task<Airplane?> GetAirplaneDataAsync(int airplaneId) {
-			Airplane? result = null;
+        private async Task<Airplane?> GetAirplaneDataFromChecklistIdAsync(int checklistId)
+        {
+            using var db = CreateContext();
+            return await db.Airplanes
+                .AsNoTracking()
+                .Where(a => a.Checklist.Any(c => c.ChecklistId == checklistId))
+                .FirstOrDefaultAsync();
+        }
 
-			string sql = @"
-select 
-	AirplaneId,
-	AirplaneName,
-	SimConnectName
-from Airplanes
-where
-	AirplaneId = @id
-";
-			using (var db = new SqliteConnection(_dbCnn))
-			{
-				db.Open();
+        public async Task<List<Checklist>> GetAirplaneChecklistsListForAirplaneAsync(int airplaneId)
+        {
+            using var db = CreateContext();
+            return await db.Checklists
+                .AsNoTracking()
+                .Where(c => c.AirplaneId == airplaneId)
+                .ToListAsync();
+        }
 
-				result = await db.QueryFirstOrDefaultAsync<Airplane>(sql, new { id = airplaneId});
-			}
+        private async Task<List<ChecklistSection>> GetAirplaneChecklistSectionListForChecklistAsync(int checklistId)
+        {
+            using var db = CreateContext();
+            return await db.ChecklistSections
+                .AsNoTracking()
+                .Where(s => s.ChecklistId == checklistId)
+                .OrderBy(s => s.SectionOrder)
+                .ToListAsync();
+        }
 
-			return result;
-		}
+        private async Task<List<ChecklistItem>> GetChecklistItemListForSectionAsync(int sectionId)
+        {
+            using var db = CreateContext();
+            return await db.ChecklistItems
+                .AsNoTracking()
+                .Where(i => i.SectionId == sectionId)
+                .OrderBy(i => i.ItemOrder)
+                .ToListAsync();
+        }
 
-		private async Task<Airplane?> GetAirplaneDataFromChecklistIdAsync(int checklistId)
-		{
-			Airplane? result = null;
+        public async Task<Airplane?> GetAirplaneCheclistDataAsync(int checklistId)
+        {
+            using var db = CreateContext();
 
-			string sql = @"
+            var airplane = await db.Airplanes
+                .AsNoTracking()
+                .Where(a => a.Checklist.Any(c => c.ChecklistId == checklistId))
+                .Include(a => a.Checklist)
+                    .ThenInclude(c => c.Sections)
+                        .ThenInclude(s => s.ChecklistItems)
+                .FirstOrDefaultAsync();
 
-select 
-	a.AirplaneId,
-	a.AirplaneName,
-	a.SimConnectName
-from Checklists c 
-     join Airplanes a on c.airplaneId = a.airplaneId
-where
-	c.checklistId = @id
-";
-			using (var db = new SqliteConnection(_dbCnn))
-			{
-				db.Open();
+            if (airplane == null)
+                return null;
 
-				result = await db.QueryFirstOrDefaultAsync<Airplane>(sql, new { id = checklistId });
-			}
+            // Ordina le sections e gli items
+            foreach (var checklist in airplane.Checklist)
+            {
+                checklist.Sections = checklist.Sections.OrderBy(s => s.SectionOrder).ToList();
+                foreach (var section in checklist.Sections)
+                {
+                    section.ChecklistItems = section.ChecklistItems.OrderBy(i => i.ItemOrder).ToList();
+                }
+            }
 
-			return result;
-		}
-
-		public async Task<List<Checklist>> GetAirplaneChecklistsListForAirplaneAsync(int airplaneId) {
-			List<Checklist> result = new List<Checklist>();
-
-			string sql = @"
-select 
-    AirplaneId,
-    ChecklistId,
-    ChecklistName
-from checklists
-where AirplaneId = @id
-";
-			using (var db = new SqliteConnection(_dbCnn))
-			{
-				db.Open();
-
-				result = (await db.QueryAsync<Checklist>(sql, new { id = airplaneId})).ToList();
-			}
-
-			return result;
-		}
-		private async Task<List<ChecklistSection>> GetAirplaneChecklistSectionListForChecklistAsync(int checklistId) {
-			List<ChecklistSection> result = new List<ChecklistSection>();
-
-			string sql = @"
-select 
-    SectionId,
-    ChecklistId,
-    SectionName,
-    SectionOrder
-from ChecklistSections
-where ChecklistId = @id
-";
-			using (var db = new SqliteConnection(_dbCnn))
-			{
-				db.Open();
-
-				result = (await db.QueryAsync<ChecklistSection>(sql, new { id = checklistId})).ToList();
-			}
-
-			return result;
-		}
-		private async Task<List<ChecklistItem>> GetChecklistItemListForSectionAsync(int sectionId) {
-			List<ChecklistItem> result = new List<ChecklistItem>();
-
-			string sql = @"
-select 
-    ChecklistItemId,
-    SectionId,
-    ItemOrder,
-    Description,
-    Value,
-    Notes,
-    Image,
-    TextColor,
-    TextBackgroundColor,
-    TextBold
-from ChecklistItems
-where sectionid = @id
-order by ItemOrder
-";
-			using (var db = new SqliteConnection(_dbCnn))
-			{
-				db.Open();
-
-				result = (await db.QueryAsync<ChecklistItem>(sql, new { id = sectionId })).ToList();
-			}
-
-			return result;
-		}
-		
-		public async Task<Airplane?> GetAirplaneCheclistDataAsync(int checlistId) {
-			Airplane? result = await GetAirplaneDataFromChecklistIdAsync(checlistId);
-
-			if (result == null)
-				return null;
-			
-			result.Checklist = await GetAirplaneChecklistsListForAirplaneAsync(result.AirplaneId);
-			
-			if (result.Checklist != null && result.Checklist.Any())
-			{
-				foreach(var c in result.Checklist)
-				{
-					c.Sections = await GetAirplaneChecklistSectionListForChecklistAsync(c.ChecklistId);
-					if (c.Sections != null && c.Sections.Any())
-					{
-						foreach(var s in c.Sections)
-						{
-							s.ChecklistItems = await GetChecklistItemListForSectionAsync(s.SectionId);
-						}
-					}
-				}
-			}
-
-			return result;
-		}
-	}
+            return airplane;
+        }
+    }
 }

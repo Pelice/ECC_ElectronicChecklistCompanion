@@ -5,9 +5,9 @@ namespace ECC.Core
 {
     public class ChecklistSqlManager : IChecklistManager
     {
-        private readonly SQLiteStorageManager _storage;
+        private readonly ISQLiteStorageManager _storage;
 
-        public ChecklistSqlManager(SQLiteStorageManager sqLiteStorage)
+        public ChecklistSqlManager(ISQLiteStorageManager sqLiteStorage)
         {
             _storage = sqLiteStorage;
         }

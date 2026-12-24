@@ -1,24 +1,28 @@
 using ECC.Core;
 using ECC.Data;
 using ECC.Web.Components;
-using NLog;
-using NLog.Web;
+using MudBlazor.Services;
+using Serilog;
 
-var logger = NLog.LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .WriteTo.File("logs/ecc-.log", rollingInterval: RollingInterval.Day)
+    .CreateLogger();
 
 try
 {
+    Log.Information("Starting ECC application");
+
     var builder = WebApplication.CreateBuilder(args);
 
     // Add services to the container.
     builder.Services.AddRazorComponents()
         .AddInteractiveServerComponents();
 
-    // NLog: Setup NLog for Dependency injection
-    builder.Logging.ClearProviders();
-    builder.Host.UseNLog();
+    builder.Services.AddMudServices();
 
-    builder.Services.AddSingleton<NLog.ILogger>(logger);
+    // Serilog: use Serilog as the logging provider
+    builder.Host.UseSerilog();
 
     // SQLite storage
     string storageFolder = Path.Combine(builder.Environment.ContentRootPath, "Storage");
@@ -32,7 +36,7 @@ try
     string databaseFileName = "database.db";
     if (!File.Exists(Path.Combine(storageFolder, databaseFileName)))
     {
-        logger.Error($"Database file {databaseFileName} not found in folder {storageFolder}");
+        Log.Error("Database file {DatabaseFileName} not found in folder {StorageFolder}", databaseFileName, storageFolder);
         return;
     }
 
@@ -59,16 +63,14 @@ try
 
     app.Run();
 
-    logger.Debug("init complete");
+    Log.Debug("Initialization complete");
 }
 catch (Exception exception)
 {
-    // NLog: catch setup errors
-    logger.Error(exception, "Stopped program because of exception");
+    Log.Error(exception, "Stopped program because of exception");
     throw;
 }
 finally
 {
-    // Ensure to flush and stop internal timers/threads before application-exit (Avoid segmentation fault on Linux)
-    NLog.LogManager.Shutdown();
+    Log.CloseAndFlush();
 }

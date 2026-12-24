@@ -26,3 +26,15 @@
     .blazor-error-boundary::after {
         content: "An error has occurred."
     }
+
+/* Section styling */
+.section-card {
+    background-color: #f5f5f5 !important;
+    border-left: 4px solid #594ae2 !important;
+}
+
+.section-title {
+    font-weight: 700 !important;
+    letter-spacing: 0.5px;
+}
+

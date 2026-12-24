@@ -7,32 +7,28 @@
 
 <PageTitle>Checklist - ECC</PageTitle>
 
-@if (airplaneData == null)
-{
-    <div class="card">
-        <div class="card-header">
-            <p class="text-danger">No checklist data available for id @ChecklistId</p>
-        </div>
-    </div>
-}
-else
-{
-    <div class="card">
-        <div class="card-header">
-            @airplaneData.AirplaneName
-        </div>
-        <div class="card-body">
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    @if (airplaneData == null)
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">
+            No checklist data available for id @ChecklistId
+        </MudAlert>
+    }
+    else
+    {
+        <MudPaper Elevation="2" Class="pa-4">
+            <MudText Typo="Typo.h5" Class="mb-4">@airplaneData.AirplaneName</MudText>
             @if (_checklist != null && _checklist.Sections.Count > 0)
             {
                 @foreach (var section in _checklist.Sections)
                 {
-                    <ECC.Web.Components.Checklist.SectionView SectionName="section.SectionName"
-                                                              ChecklistItems="section.ChecklistItems" />
+                    <ECC.Web.Components.Checklist.SectionView SectionName="@section.SectionName"
+                                                              ChecklistItems="@section.ChecklistItems" />
                 }
             }
-        </div>
-    </div>
-}
+        </MudPaper>
+    }
+</MudContainer>
 
 @code {
     [Parameter]

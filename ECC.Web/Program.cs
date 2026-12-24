@@ -1,54 +1,111 @@
-using Ecc.Core;
 using ECC.Core;
-using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Web;
-using NLog;
-using NLog.Web;
+using ECC.Data;
+using ECC.Web.Components;
+using ECC.Web.ErrorHandling;
+using MudBlazor.Services;
+using Serilog;
 
-var logger = NLog.LogManager.Setup().LoadConfigurationFromAppSettings().GetCurrentClassLogger();
+Log.Logger = new LoggerConfiguration()
+    .WriteTo.Console()
+    .WriteTo.File("logs/ecc-.log", rollingInterval: RollingInterval.Day)
+    .CreateLogger();
 
 try
 {
-	var builder = WebApplication.CreateBuilder(args);
+    Log.Information("Starting ECC application");
 
-	builder.Services.AddRazorPages();
-	builder.Services.AddServerSideBlazor();
+    var builder = WebApplication.CreateBuilder(args);
 
-	// NLog: Setup NLog for Dependency injection
-	builder.Logging.ClearProviders();
-	builder.Host.UseNLog();
+    // Add services to the container.
+    builder.Services.AddRazorComponents()
+        .AddInteractiveServerComponents();
 
-	string checklistFolder =  Path.Combine(builder.Environment.ContentRootPath, "Checklists");
-	logger.Info($"Checlist folder: {checklistFolder}");
+    builder.Services.AddMudServices();
 
-	builder.Services.AddSingleton<NLog.ILogger>( logger );
+    // Centralized error tracking
+    builder.Services.AddSingleton<ErrorTracker>();
 
-	ChecklistFileManager checklistFileManager = new ChecklistFileManager(checklistFolder);
-	builder.Services.AddSingleton<ChecklistFileManager>(checklistFileManager);
+    // Serilog: use Serilog as the logging provider
+    builder.Host.UseSerilog();
 
-	//Utils.ChecklistFileExampleGeneration(checklistFolder);
+    // SQLite storage
+    string storageFolder = Path.Combine(builder.Environment.ContentRootPath, "Storage");
+    if (builder.Environment.IsDevelopment())
+    {
+        var parent = Directory.GetParent(builder.Environment.ContentRootPath)?.FullName;
+        if (!string.IsNullOrEmpty(parent))
+            storageFolder = Path.Combine(parent, "Storage");
+    }
 
-	var app = builder.Build();
+    string databaseFileName = "database.db";
+    if (!File.Exists(Path.Combine(storageFolder, databaseFileName)))
+    {
+        Log.Error("Database file {DatabaseFileName} not found in folder {StorageFolder}", databaseFileName, storageFolder);
+        return;
+    }
 
-	app.UseStaticFiles();
+    var sqliteStorage = new SQLiteStorageManager(storageFolder, databaseFileName);
+    IChecklistManager checklistManager = new ChecklistSqlManager(sqliteStorage);
+    builder.Services.AddSingleton<IChecklistManager>(checklistManager);
 
-	app.UseRouting();
+    // Admin storage for CRUD operations
+    var adminStorage = new AdminStorageManager(storageFolder, databaseFileName);
+    builder.Services.AddSingleton<IAdminStorageManager>(adminStorage);
+    builder.Services.AddSingleton<IChecklistAdminManager, ChecklistAdminManager>();
+    builder.Services.AddSingleton<IChecklistImportManager, ChecklistImportManager>();
 
-	app.MapBlazorHub();
-	app.MapFallbackToPage("/_Host");
+    var app = builder.Build();
 
-	app.Run();
+    // Centralized error handling: catch unhandled exceptions and redirect to /error/{id}
+    app.UseCentralizedErrorHandling();
 
-	logger.Debug("init complete");
+    // Configure the HTTP request pipeline.
+    if (!app.Environment.IsDevelopment())
+    {
+        app.UseHsts();
+    }
+
+    app.UseHttpsRedirection();
+
+    app.UseStaticFiles();
+    app.UseAntiforgery();
+
+    app.MapRazorComponents<App>()
+        .AddInteractiveServerRenderMode();
+
+    app.MapGet("/api/checklist-template/{format}", (string format, IChecklistImportManager importManager) =>
+    {
+        IResult result;
+        try
+        {
+            var isExcel = format.Equals("xlsx", StringComparison.OrdinalIgnoreCase);
+            var contentType = isExcel
+                ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                : "text/csv";
+            var extension = isExcel ? "xlsx" : "csv";
+            result = Results.File(
+                importManager.CreateTemplate(format),
+                contentType,
+                $"checklist-import-template.{extension}");
+        }
+        catch (ArgumentException ex)
+        {
+            result = Results.BadRequest(ex.Message);
+        }
+
+        return result;
+    });
+
+    app.Run();
+
+    Log.Debug("Initialization complete");
 }
 catch (Exception exception)
 {
-	// NLog: catch setup errors
-	logger.Error(exception, "Stopped program because of exception");
-	throw;
+    Log.Error(exception, "Stopped program because of exception");
+    throw;
 }
 finally
 {
-	// Ensure to flush and stop internal timers/threads before application-exit (Avoid segmentation fault on Linux)
-	NLog.LogManager.Shutdown();
+    Log.CloseAndFlush();
 }

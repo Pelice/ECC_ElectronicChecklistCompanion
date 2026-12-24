@@ -1,0 +1,211 @@
+@page "/admin/airplane/{AirplaneId:int}"
+@using ECC.Core
+@using ECC.Data.Models
+@using Microsoft.AspNetCore.Components.Forms
+@inject IChecklistAdminManager _admin
+@inject IChecklistImportManager _import
+@inject ILogger<ECC.Web.Components.Pages.Admin.AirplaneChecklists> _logger
+@inject IDialogService _dialog
+
+<PageTitle>Checklists - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    @if (_airplane != null)
+    {
+        <MudText Typo="Typo.h4" Class="mb-1">@_airplane.AirplaneName</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+            Step 2 of 3 — Select a checklist to edit, or create a new one for this airplane.
+        </MudText>
+
+        @if (_errorMessage != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4" OnClose="@(() => _errorMessage = null)">@_errorMessage</MudAlert>
+        }
+
+        @if (_successMessage != null)
+        {
+            <MudAlert Severity="Severity.Success" Class="mb-4" OnClose="@(() => _successMessage = null)">@_successMessage</MudAlert>
+        }
+
+        <MudPaper Elevation="2" Class="pa-4">
+            <div class="d-flex justify-content-between align-center mb-3">
+                <MudText Typo="Typo.h6">Checklists for @_airplane.AirplaneName</MudText>
+                <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                           Href="@($"/admin/checklist/new?airplaneId={AirplaneId}")">
+                    New checklist
+                </MudButton>
+            </div>
+
+            @if (_checklists.Count == 0)
+            {
+                <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                    No checklists yet for this airplane. Create the first one.
+                </MudAlert>
+            }
+            else
+            {
+                <MudTable Items="_checklists" Hover="true" Dense="true">
+                    <HeaderContent>
+                        <MudTh>ID</MudTh>
+                        <MudTh>Name</MudTh>
+                        <MudTh>Actions</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="ID">@context.ChecklistId</MudTd>
+                        <MudTd DataLabel="Name">
+                            <MudLink Href="@($"/admin/checklist/{context.ChecklistId}/edit")" Typo="Typo.body1">
+                                @context.ChecklistName
+                            </MudLink>
+                        </MudTd>
+                        <MudTd DataLabel="Actions">
+                            <MudButton Variant="Variant.Text" Color="Color.Primary" Size="Size.Small"
+                                       StartIcon="@Icons.Material.Filled.Edit"
+                                       Href="@($"/admin/checklist/{context.ChecklistId}/edit")">
+                                Edit
+                            </MudButton>
+                            <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                           OnClick="@(() => ConfirmDeleteChecklist(context))" />
+                        </MudTd>
+                    </RowTemplate>
+                </MudTable>
+            }
+        </MudPaper>
+
+        <MudPaper Elevation="2" Class="pa-4 mt-4">
+            <MudText Typo="Typo.h6" Class="mb-2">Import checklist</MudText>
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+                Upload a CSV or Excel (.xlsx) file. Each row represents one checklist item.
+            </MudText>
+            <div class="d-flex flex-wrap gap-2 mb-3">
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Download"
+                           Href="/api/checklist-template/csv">
+                    CSV template
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Download"
+                           Href="/api/checklist-template/xlsx">
+                    Excel template
+                </MudButton>
+            </div>
+            <MudFileUpload T="IBrowserFile" Accept=".csv,.xlsx" FilesChanged="ImportChecklist">
+                <ActivatorContent>
+                    <MudButton HtmlTag="label" Variant="Variant.Filled" Color="Color.Secondary"
+                               StartIcon="@Icons.Material.Filled.Upload" Disabled="@_importing">
+                        @(_importing ? "Importing..." : "Choose CSV or Excel file")
+                    </MudButton>
+                </ActivatorContent>
+            </MudFileUpload>
+            <MudText Typo="Typo.caption" Color="Color.Secondary" Class="mt-2">
+                Maximum file size: 5 MB. Download a template to see all supported columns.
+            </MudText>
+        </MudPaper>
+
+        <MudButton Variant="Variant.Text" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.ArrowBack"
+                   Href="/admin" Class="mt-4">
+            Back to airplanes
+        </MudButton>
+    }
+    else if (_loaded)
+    {
+        <MudAlert Severity="Severity.Error">Airplane @AirplaneId not found.</MudAlert>
+        <MudButton Variant="Variant.Text" Href="/admin" Class="mt-4">Back to airplanes</MudButton>
+    }
+    else
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public int AirplaneId { get; set; }
+
+    private Airplane? _airplane;
+    private List<Checklist> _checklists = new();
+    private bool _loaded;
+    private string? _errorMessage;
+    private string? _successMessage;
+    private const long MaxFileSize = 5 * 1024 * 1024;
+    private bool _importing;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loaded = false;
+        try
+        {
+            _airplane = await _admin.GetAirplaneAsync(AirplaneId);
+            _checklists = await _admin.GetChecklistsAsync(AirplaneId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading checklists for airplane {AirplaneId}", AirplaneId);
+            _errorMessage = $"Error loading data: {ex.Message}";
+        }
+        _loaded = true;
+    }
+
+    private async Task ImportChecklist(IBrowserFile file)
+    {
+        if (_importing)
+            return;
+
+        _errorMessage = null;
+        _successMessage = null;
+        var extension = Path.GetExtension(file.Name);
+
+        if (!string.Equals(extension, ".csv", StringComparison.OrdinalIgnoreCase) &&
+            !string.Equals(extension, ".xlsx", StringComparison.OrdinalIgnoreCase))
+        {
+            _errorMessage = "Unsupported file format. Choose a CSV or Excel (.xlsx) file.";
+            return;
+        }
+
+        if (file.Size > MaxFileSize)
+        {
+            _errorMessage = "The file is too large. The maximum size is 5 MB.";
+            return;
+        }
+
+        _importing = true;
+        try
+        {
+            await using var stream = file.OpenReadStream(MaxFileSize);
+            var checklist = await _import.ImportChecklistAsync(stream, file.Name, AirplaneId);
+            _successMessage = $"Checklist '{checklist.ChecklistName}' imported.";
+            _checklists = await _admin.GetChecklistsAsync(AirplaneId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error importing checklist for airplane {AirplaneId}", AirplaneId);
+            _errorMessage = $"Import failed: {ex.Message}";
+        }
+        finally
+        {
+            _importing = false;
+        }
+    }
+
+    private async Task ConfirmDeleteChecklist(Checklist checklist)
+    {
+        bool? confirmed = await _dialog.ShowMessageBox(
+            "Delete checklist",
+            $"Delete checklist '{checklist.ChecklistName}'? This cannot be undone.",
+            yesText: "Delete", cancelText: "Cancel");
+
+        if (confirmed == true)
+        {
+            try
+            {
+                await _admin.DeleteChecklistAsync(checklist.ChecklistId);
+                _successMessage = $"Checklist '{checklist.ChecklistName}' deleted.";
+                _checklists = await _admin.GetChecklistsAsync(AirplaneId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error deleting checklist");
+                _errorMessage = $"Error deleting checklist: {ex.Message}";
+            }
+        }
+    }
+}

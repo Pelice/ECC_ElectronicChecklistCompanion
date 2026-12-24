@@ -1,16 +1,21 @@
-﻿@using ECC.Data.Models;
+@using ECC.Data.Models
 
-<h4>Available checklists</h4>
-<div class="">
-	<ul class="list-group">
-		@foreach (var airplane in list)
-		{
-			<li class="list-group-item"><a class="btn btn-primary" href="@($"/checklist/{airplane.AirplaneId}")">@airplane.Name</a></li>
-		}
-	</ul>
-</div>
+<MudText Typo="Typo.h5" Class="mb-4">Available checklists</MudText>
+<MudList T="string">
+    @foreach (var airplane in List)
+    {
+        <MudListItem T="string">
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       Href="@($"/checklist/{airplane.AirplaneId}")"
+                       Class="ma-1">
+                @airplane.AirplaneName
+            </MudButton>
+        </MudListItem>
+    }
+</MudList>
 
 @code {
-	[Parameter]
-	public List<Airplane> list { get; set; }
+    [Parameter]
+    public List<Airplane> List { get; set; } = new List<Airplane>();
 }

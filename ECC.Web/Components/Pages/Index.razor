@@ -1,0 +1,41 @@
+@page "/"
+@using ECC.Core
+@using ECC.Data.Models
+@inject IChecklistManager _manager
+@inject ILogger<Index> _logger
+
+<PageTitle>Home - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-8">
+    <MudPaper Elevation="0" Class="pa-8 mud-text-align-center">
+        <MudText Typo="Typo.h3" Class="mb-4">Electronic Checklist Companion</MudText>
+        <MudText Typo="Typo.subtitle1" Color="Color.Secondary">
+            Companion app for flight simmer for a more easy managent of checklists.
+        </MudText>
+    </MudPaper>
+</MudContainer>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <ECC.Web.Components.Index.AircraftChecklistList List="@airplaneChecklistList" />
+</MudContainer>
+
+@code {
+    private List<Airplane> airplaneChecklistList = new List<Airplane>();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadList();
+    }
+
+    private async Task ReloadList()
+    {
+        try
+        {
+            airplaneChecklistList = await _manager.GetAvailableAirplaneChecklists();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading checklists");
+        }
+    }
+}

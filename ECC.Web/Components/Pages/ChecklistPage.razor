@@ -1,0 +1,62 @@
+@page "/checklist/{ChecklistId:int}"
+@using ECC.Core
+@using ECC.Data.Models
+@inject IChecklistManager _manager
+@inject ILogger<ChecklistPage> _logger
+
+<PageTitle>Checklist - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    @if (airplaneData == null)
+    {
+        <MudAlert Severity="Severity.Error" Variant="Variant.Filled">
+            No checklist data available for id @ChecklistId
+        </MudAlert>
+    }
+    else
+    {
+        <MudPaper Elevation="2" Class="pa-4">
+            <MudText Typo="Typo.h5" Class="mb-4">@airplaneData.AirplaneName</MudText>
+            @if (_checklist != null && _checklist.Sections.Count > 0)
+            {
+                @foreach (var section in _checklist.Sections)
+                {
+                    <ECC.Web.Components.Checklist.SectionView SectionName="@section.SectionName"
+                                                              ChecklistItems="@section.ChecklistItems" />
+                }
+            }
+        </MudPaper>
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public int ChecklistId { get; set; }
+
+    public Airplane? airplaneData { get; set; }
+
+    private Checklist? _checklist;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ChecklistId > 0)
+        {
+            await LoadAircraftData(ChecklistId);
+        }
+    }
+
+    private async Task LoadAircraftData(int checklistId)
+    {
+        try
+        {
+            airplaneData = await _manager.GetChecklistForAirplane(checklistId);
+
+            if (airplaneData != null)
+                _checklist = airplaneData.Checklist?.Where(x => x.ChecklistId == checklistId).FirstOrDefault();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading checklist data");
+        }
+    }
+}

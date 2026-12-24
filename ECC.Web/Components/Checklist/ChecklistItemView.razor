@@ -1,39 +1,84 @@
-﻿@using ECC.Data.Models;
+@using ECC.Data.Models
 
-<div class="card mb-1">
-	<div class="card-body" style="@rowItemStyle">
-		<div class="row" @onclick="ToggleItemChecked" >
-			<div class="col">
-				<h5 class="card-title">@item.Description</h5>
-				<p>@item.Notes</p>
-			</div>
-			<div class="col text-end">
-				<h5 class="card-title">@item.Value</h5>
-			</div>
-			<div class="col-1 text-center">
-				@if (item.Checked)
-				{
-					<img src="/images/check.png" width="35px"/>
-				}
-			</div>
-		</div>
-		
-	</div>
-</div>
-
+<MudPaper Elevation="@GetElevation()"
+          Class="@GetCardClass()"
+          Style="@rowItemStyle"
+          @onclick="@((IsHighlighted || IsCompleted || IsUpcoming) ? null : ToggleItemChecked)">
+    <MudGrid>
+        <MudItem xs="8">
+            <MudText Typo="@(IsHighlighted ? Typo.h4 : Typo.h6)">@Item?.Description</MudText>
+            @if (!string.IsNullOrEmpty(Item?.Notes))
+            {
+                <MudText Typo="Typo.body2" Color="Color.Secondary">@Item?.Notes</MudText>
+            }
+        </MudItem>
+        <MudItem xs="3" Class="d-flex align-center">
+            <MudText Typo="@(IsHighlighted ? Typo.h4 : Typo.h6)" Class="ml-auto">@Item?.Value</MudText>
+        </MudItem>
+        <MudItem xs="1" Class="d-flex align-center justify-center">
+            @if (Item?.Checked == true || IsCompleted)
+            {
+                <MudIcon Icon="@Icons.Material.Filled.CheckCircle" Color="Color.Success" Size="Size.Large" />
+            }
+            else if (IsHighlighted)
+            {
+                <MudIcon Icon="@Icons.Material.Filled.RadioButtonUnchecked" Color="Color.Primary" Size="Size.Large" />
+            }
+            else if (IsUpcoming)
+            {
+                <MudIcon Icon="@Icons.Material.Filled.RadioButtonUnchecked" Color="Color.Secondary" Size="Size.Medium" />
+            }
+        </MudItem>
+    </MudGrid>
+</MudPaper>
 
 @code {
-	[Parameter]
-	public ChecklistItem? item { get; set; }
+    [Parameter]
+    public ChecklistItem? Item { get; set; }
 
-	private string rowItemStyle = "";
+    [Parameter]
+    public bool IsHighlighted { get; set; } = false;
 
-	private void ToggleItemChecked()
-	{
-		item.Checked = !item.Checked;
-		if (item.Checked)
-			rowItemStyle = "background-color: #92ffa047;";
-		else
-			rowItemStyle = "";
-	}
+    [Parameter]
+    public bool IsCompleted { get; set; } = false;
+
+    [Parameter]
+    public bool IsUpcoming { get; set; } = false;
+
+    private bool _itemChecked => Item?.Checked == true;
+
+    private int GetElevation()
+    {
+        if (IsHighlighted) return 8;
+        if (IsCompleted) return 1;
+        if (IsUpcoming) return 1;
+        return _itemChecked ? 3 : 1;
+    }
+
+    private string rowItemStyle
+    {
+        get
+        {
+            if (IsHighlighted)
+                return "background-color: #e3f2fd; border: 2px solid #594ae2;";
+            if (IsCompleted)
+                return "background-color: #e8f5e9; opacity: 0.65;";
+            if (IsUpcoming)
+                return "opacity: 0.45;";
+            return _itemChecked ? "background-color: #92ffa047;" : "";
+        }
+    }
+
+    private string GetCardClass()
+    {
+        if (IsHighlighted) return "ma-1 pa-4 guided-item";
+        if (IsCompleted || IsUpcoming) return "ma-1 pa-3 guided-side-item";
+        return "ma-1 pa-3";
+    }
+
+    private void ToggleItemChecked()
+    {
+        if (Item == null || IsHighlighted || IsCompleted || IsUpcoming) return;
+        Item.Checked = !Item.Checked;
+    }
 }

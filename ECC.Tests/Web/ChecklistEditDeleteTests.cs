@@ -2,6 +2,7 @@ using Bunit;
 using ECC.Core;
 using ECC.Data.Models;
 using ECC.Web.Components.Pages.Admin;
+using ECC.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor;
 using MudBlazor.Services;
@@ -21,6 +22,11 @@ namespace ECC.Tests.Web.Admin
             JSInterop.Mode = JSRuntimeMode.Loose;
             _mockAdmin = new Mock<IChecklistAdminManager>();
             Services.AddSingleton(_mockAdmin.Object);
+            var catalog = new Mock<ISimConnectCatalog>();
+            catalog.SetupGet(c => c.Variables).Returns(new List<string> { "AIRSPEED TRUE", "GEAR HANDLE POSITION" });
+            catalog.SetupGet(c => c.DataTypes).Returns(new List<string> { "FLOAT64", "INT32" });
+            catalog.Setup(c => c.GetDataType("GEAR HANDLE POSITION")).Returns("INT32");
+            Services.AddSingleton(catalog.Object);
             _mockDialog = new Mock<IDialogService>();
             Services.AddSingleton(_mockDialog.Object);
         }
@@ -133,6 +139,36 @@ namespace ECC.Tests.Web.Admin
             await cut.InvokeAsync(() => InvokePrivate(cut, "RemoveSection", 0));
 
             Assert.Equal(2, GetModel(cut).Sections.Count);
+        }
+
+        [Fact]
+        public void SimConnectVariableSelection_UsesDocumentedDataType()
+        {
+            var cut = RenderEdit();
+            var item = GetModel(cut).Sections[0].ChecklistItems[0];
+            var method = typeof(ChecklistEdit).GetMethod(
+                "OnSimConnectVariableChanged",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+            method.Invoke(cut.Instance, new object[] { item, "GEAR HANDLE POSITION" });
+
+            Assert.Equal("GEAR HANDLE POSITION", item.SimConnect_VarID);
+            Assert.Equal("INT32", item.SimConnect_DataType);
+        }
+
+        [Fact]
+        public void AdvancedSettings_ShowSimConnectSelectors()
+        {
+            RenderComponent<MudPopoverProvider>();
+            var cut = RenderEdit();
+
+            cut.FindAll("button[title='Advanced settings']")[0].Click();
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Single(cut.FindComponents<MudAutocomplete<string>>());
+                Assert.Single(cut.FindComponents<MudSelect<string>>());
+            });
         }
     }
 }

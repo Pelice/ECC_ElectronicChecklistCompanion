@@ -14,6 +14,7 @@ namespace ECC.Data
                 throw new Exception($"Db file {dbFile} not found!");
 
             _dbPath = dbFile;
+            DatabaseSchema.EnsureSimConnectColumns(_dbPath);
         }
 
         private AppDbContext CreateContext()

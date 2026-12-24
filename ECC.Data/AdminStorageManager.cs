@@ -14,6 +14,7 @@ namespace ECC.Data
                 throw new Exception($"Db file {dbFile} not found!");
 
             _dbPath = dbFile;
+            DatabaseSchema.EnsureSimConnectColumns(_dbPath);
         }
 
         private AppDbContext CreateContext()
@@ -211,6 +212,8 @@ namespace ECC.Data
                     existingItem.TextBackgroundColor = incoming.TextBackgroundColor;
                     existingItem.TextBold = incoming.TextBold;
                     existingItem.SimConnect_VarID = incoming.SimConnect_VarID;
+                    existingItem.SimConnect_Unit = incoming.SimConnect_Unit;
+                    existingItem.SimConnect_DataType = incoming.SimConnect_DataType;
                     existingItem.SimConnect_ExpectedExactValue = incoming.SimConnect_ExpectedExactValue;
                     existingItem.SimConnect_ExpectedMinValue = incoming.SimConnect_ExpectedMinValue;
                     existingItem.SimConnect_ExpectedMaxValue = incoming.SimConnect_ExpectedMaxValue;
@@ -235,6 +238,8 @@ namespace ECC.Data
             item.TextColor ??= string.Empty;
             item.TextBackgroundColor ??= string.Empty;
             item.SimConnect_VarID ??= string.Empty;
+            item.SimConnect_Unit ??= string.Empty;
+            item.SimConnect_DataType ??= "FLOAT64";
             item.SimConnect_ExpectedExactValue ??= string.Empty;
             item.SimConnect_ExpectedMinValue ??= string.Empty;
             item.SimConnect_ExpectedMaxValue ??= string.Empty;

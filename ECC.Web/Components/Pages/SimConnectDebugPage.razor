@@ -1,0 +1,347 @@
+@page "/debug"
+@page "/debug/simconnect"
+@implements IAsyncDisposable
+@using ECC.Core
+@using ECC.Data.Models
+@using ECC.Web.Services
+@inject ISimConnectCatalog _catalog
+@inject ISimConnectReader _reader
+@inject SimConnectConnectionStatus _status
+@inject IConfiguration _configuration
+@inject ILogger<SimConnectDebugPage> _logger
+
+<PageTitle>SimConnect debug - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-1">SimConnect debug</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        Live values from the simulator. All variables are refreshed automatically while connected.
+    </MudText>
+
+    <div class="d-flex flex-wrap align-center gap-2 mb-4">
+        <MudText Color="@(_status.IsConnected ? Color.Success : Color.Error)">
+            @(_status.IsConnected ? "SimConnect: Online" : "SimConnect: Offline")
+        </MudText>
+        <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                   OnClick="Refresh" Disabled="@_reading">
+            @(_reading ? "Reading..." : "Refresh")
+        </MudButton>
+    </div>
+
+    @if (_error != null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_error</MudAlert>
+    }
+
+    <MudTextField T="string" Value="_search" ValueChanged="OnSearchChanged"
+                  Label="Search variables" Margin="Margin.Dense" Class="mb-3" />
+
+    <MudText Typo="Typo.body2" Class="mb-2">
+        @FilteredVariables.Count variable(s) found
+    </MudText>
+
+    <MudPaper Elevation="2" Class="pa-2">
+        <MudTable T="SimConnectReading" Items="FilteredReadings" Hover="true" Dense="true">
+            <HeaderContent>
+                <MudTh>Variable</MudTh>
+                <MudTh>Data type</MudTh>
+                <MudTh>Current value</MudTh>
+                <MudTh>Status</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="Variable">@context.VariableName</MudTd>
+                <MudTd DataLabel="Data type">@context.DataType</MudTd>
+                <MudTd DataLabel="Current value">@(context.Error ?? context.Value ?? string.Empty)</MudTd>
+                <MudTd DataLabel="Status">
+                    @if (!string.IsNullOrEmpty(context.Error))
+                    {
+                        <MudText Color="Color.Error">Error</MudText>
+                    }
+                    else if (context.Value != null)
+                    {
+                        <MudText Color="Color.Success">OK</MudText>
+                    }
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private readonly Dictionary<string, SimConnectReading> _readingCache = new(StringComparer.OrdinalIgnoreCase);
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private IReadOnlyList<string> _variables = Array.Empty<string>();
+    private string _search = string.Empty;
+    private bool _reading;
+    private bool _disposed;
+    private string? _error;
+    private TimeSpan _pollingInterval = TimeSpan.FromSeconds(2);
+    private CancellationTokenSource? _pollingCts;
+    private Task? _pollingTask;
+
+    private List<string> FilteredVariables
+    {
+        get
+        {
+            var search = _search.Trim();
+            return _variables
+                .Where(variable => search.Length == 0 ||
+                    variable.Contains(search, StringComparison.OrdinalIgnoreCase))
+                .ToList();
+        }
+    }
+
+    private IEnumerable<SimConnectReading> FilteredReadings => FilteredVariables
+        .Select(variable => _readingCache.TryGetValue(variable, out var reading)
+            ? reading
+            : new SimConnectReading
+            {
+                Description = variable,
+                VariableName = variable,
+                DataType = _catalog.GetDataType(variable) ?? "FLOAT64"
+            });
+
+    protected override void OnInitialized()
+    {
+        _variables = _catalog.Variables.ToList();
+        _pollingInterval = TimeSpan.FromSeconds(
+            int.TryParse(_configuration["SimConnect:DebugPollingIntervalSeconds"], out var seconds) && seconds > 0
+                ? seconds
+                : 2);
+        _status.Changed += OnStatusChanged;
+    }
+
+    protected override Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender && !_disposed)
+        {
+            _pollingCts = new CancellationTokenSource();
+            _pollingTask = PollAsync(_pollingCts.Token);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private async Task PollAsync(CancellationToken cancellationToken)
+    {
+        while (!cancellationToken.IsCancellationRequested)
+        {
+            try
+            {
+                await RefreshAsync(cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "SimConnect debug polling failed");
+            }
+
+            try
+            {
+                await Task.Delay(_pollingInterval, cancellationToken);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                break;
+            }
+        }
+    }
+
+    private async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        if (_disposed)
+            return;
+
+        try
+        {
+            await _refreshLock.WaitAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        try
+        {
+            if (_disposed)
+                return;
+
+            _reading = true;
+            await InvokeAsync(StateHasChanged);
+
+            if (!_status.IsConnected)
+            {
+                ClearReadings();
+                _error = null;
+                return;
+            }
+
+            var connected = await CheckConnectionAsync(cancellationToken);
+            _status.SetConnected(connected);
+            if (!connected)
+            {
+                ClearReadings();
+                _error = null;
+                return;
+            }
+
+            var items = GetItems();
+            var readings = await _reader.ReadAsync(items, cancellationToken);
+
+            if (readings.Any(reading => IsConnectionError(reading.Error)))
+            {
+                _status.SetConnected(false);
+                ClearReadings();
+                _error = null;
+                return;
+            }
+
+            for (var i = 0; i < readings.Count; i++)
+            {
+                var variable = i < items.Count ? items[i].SimConnect_VarID! : readings[i].VariableName;
+                readings[i].VariableName = variable;
+                _readingCache[variable] = readings[i];
+            }
+
+            _status.SetConnected(true);
+            _error = null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Normal when the page is closed.
+        }
+        catch (Exception ex)
+        {
+            ClearReadings();
+            if (IsConnectionError(ex))
+            {
+                _status.SetConnected(false);
+                _error = null;
+                _logger.LogDebug(ex, "SimConnect debug connection lost");
+            }
+            else
+            {
+                _error = $"SimConnect error: {ex.Message}";
+                _logger.LogWarning(ex, "SimConnect debug refresh failed");
+            }
+        }
+        finally
+        {
+            _reading = false;
+            if (!_disposed)
+            {
+                try
+                {
+                    await InvokeAsync(StateHasChanged);
+                }
+                catch (ObjectDisposedException)
+                {
+                    // The circuit may already be closed.
+                }
+            }
+            _refreshLock.Release();
+        }
+    }
+
+    private async Task<bool> CheckConnectionAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _reader.CheckConnectionAsync(cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "SimConnect debug connection check failed");
+            return false;
+        }
+    }
+
+    private static bool IsConnectionError(Exception exception)
+    {
+        for (Exception? current = exception; current != null; current = current.InnerException)
+        {
+            if (IsConnectionError(current.Message))
+                return true;
+        }
+
+        return false;
+    }
+
+    private static bool IsConnectionError(string? message)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+            return false;
+
+        return message.Contains("Unable to connect to MSFS", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("Could not connect to Flight Simulator", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("Timed out connecting to MSFS", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("Unexpected HRESULT", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("COM component", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void ClearReadings()
+    {
+        _readingCache.Clear();
+    }
+
+    private List<ChecklistItem> GetItems()
+    {
+        return _variables
+            .Select((variable, index) => new ChecklistItem
+            {
+                ChecklistItemId = index + 1,
+                Description = variable,
+                SimConnect_VarID = variable,
+                SimConnect_DataType = _catalog.GetDataType(variable) ?? "FLOAT64"
+            })
+            .ToList();
+    }
+
+    private void OnSearchChanged(string value)
+    {
+        _search = value;
+    }
+
+    private Task Refresh() => RefreshAsync();
+
+    private void OnStatusChanged()
+    {
+        if (!_disposed)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed)
+            return;
+
+        _disposed = true;
+        _status.Changed -= OnStatusChanged;
+        _pollingCts?.Cancel();
+
+        if (_pollingTask != null)
+        {
+            try
+            {
+                await _pollingTask;
+            }
+            catch (OperationCanceledException)
+            {
+                // Expected during disposal.
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "SimConnect debug polling stopped with an error");
+            }
+        }
+
+        _pollingCts?.Dispose();
+    }
+}

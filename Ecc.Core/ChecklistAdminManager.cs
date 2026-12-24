@@ -6,10 +6,12 @@ namespace ECC.Core
     public class ChecklistAdminManager : IChecklistAdminManager
     {
         private readonly IAdminStorageManager _storage;
+        private readonly ISimConnectAutoMatcher? _autoMatcher;
 
-        public ChecklistAdminManager(IAdminStorageManager storage)
+        public ChecklistAdminManager(IAdminStorageManager storage, ISimConnectAutoMatcher? autoMatcher = null)
         {
             _storage = storage;
+            _autoMatcher = autoMatcher;
         }
 
         public async Task<List<Airplane>> GetAirplanesAsync()
@@ -49,6 +51,8 @@ namespace ECC.Core
         {
             if (string.IsNullOrWhiteSpace(checklist.ChecklistName))
                 throw new ArgumentException("Checklist name is required.", nameof(checklist));
+
+            _autoMatcher?.ApplyAutomaticMatches(checklist);
 
             // Ensure ordering is sequential
             for (int i = 0; i < checklist.Sections.Count; i++)

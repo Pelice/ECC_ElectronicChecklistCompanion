@@ -15,6 +15,8 @@ namespace ECC.Data.Models
         public bool TextBold { get; set; }
         public string itemId => $"{Description?.Replace(" ", "").ToLower()}";
         public string? SimConnect_VarID { get; set; }
+        public string? SimConnect_Unit { get; set; }
+        public string? SimConnect_DataType { get; set; } = "FLOAT64";
         public string? SimConnect_ExpectedExactValue { get; set; }
         public string? SimConnect_ExpectedMinValue { get; set; }
         public string? SimConnect_ExpectedMaxValue { get; set; }

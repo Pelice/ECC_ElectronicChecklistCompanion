@@ -12,6 +12,7 @@ namespace ECC.Tests.Web.Admin
     public class AirplaneChecklistNavigationTests : TestContext
     {
         private readonly Mock<IChecklistManager> _manager;
+        private readonly Mock<ISimConnectReader> _simConnectReader;
 
         public AirplaneChecklistNavigationTests()
         {
@@ -19,7 +20,9 @@ namespace ECC.Tests.Web.Admin
             Services.AddMudServices();
             JSInterop.Mode = JSRuntimeMode.Loose;
             _manager = new Mock<IChecklistManager>();
+            _simConnectReader = new Mock<ISimConnectReader>();
             Services.AddSingleton(_manager.Object);
+            Services.AddSingleton(_simConnectReader.Object);
         }
 
         [Fact]
@@ -81,6 +84,69 @@ namespace ECC.Tests.Web.Admin
             }));
 
             Assert.Contains("/airplane/3/checklists", cut.Markup);
+        }
+
+        [Fact]
+        public void ChecklistPage_ReadButtonDisplaysSimConnectValues()
+        {
+            _manager.Setup(m => m.GetChecklistForAirplane(2)).ReturnsAsync(new Airplane
+            {
+                AirplaneId = 3,
+                AirplaneName = "Beechcraft Baron B60",
+                Checklist = new List<Checklist>
+                {
+                    new Checklist
+                    {
+                        ChecklistId = 2,
+                        ChecklistName = "Normal procedures",
+                        AirplaneId = 3,
+                        Sections = new List<ChecklistSection>
+                        {
+                            new ChecklistSection
+                            {
+                                SectionName = "Engine",
+                                ChecklistItems = new List<ChecklistItem>
+                                {
+                                    new ChecklistItem
+                                    {
+                                        ChecklistItemId = 10,
+                                        Description = "Starter",
+                                        SimConnect_VarID = "GENERAL ENG STARTER",
+                                        SimConnect_ExpectedExactValue = "ON"
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            });
+            _simConnectReader.Setup(r => r.ReadAsync(
+                    It.IsAny<IEnumerable<ChecklistItem>>(),
+                    It.IsAny<CancellationToken>()))
+                .ReturnsAsync(new List<SimConnectReading>
+                {
+                    new SimConnectReading
+                    {
+                        ChecklistItemId = 10,
+                        Description = "Starter",
+                        VariableName = "GENERAL ENG STARTER",
+                        ExpectedValue = "ON",
+                        Value = "ON"
+                    }
+                });
+
+            var cut = RenderComponent<ChecklistPage>(parameters => parameters.Add(p => p.ChecklistId, 2));
+            var button = cut.FindAll("button").First(b => b.TextContent.Contains("Read SimConnect values"));
+            button.Click();
+
+            cut.WaitForAssertion(() =>
+            {
+                Assert.Contains("SimConnect current values", cut.Markup);
+                Assert.Contains("ON", cut.Markup);
+            });
+            _simConnectReader.Verify(r => r.ReadAsync(
+                It.IsAny<IEnumerable<ChecklistItem>>(),
+                It.IsAny<CancellationToken>()), Times.Once);
         }
     }
 }

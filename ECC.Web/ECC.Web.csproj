@@ -11,11 +11,26 @@
     <PackageReference Include="Serilog.AspNetCore" Version="9.0.0" />
     <PackageReference Include="Serilog.Sinks.Console" Version="6.0.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="6.0.0" />
+    <PackageReference Include="CTrue.FsConnect" Version="1.4.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="CTrue.FsConnect">
+      <HintPath>$(NuGetPackageRoot)ctrue.fsconnect/1.4.0/lib/net461/CTrue.FsConnect.dll</HintPath>
+    </Reference>
+    <Reference Include="Microsoft.FlightSimulator.SimConnect">
+      <HintPath>$(NuGetPackageRoot)ctrue.fsconnect/1.4.0/lib/net461/Microsoft.FlightSimulator.SimConnect.dll</HintPath>
+    </Reference>
   </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\Ecc.Core\Ecc.Core.csproj" />
     <ProjectReference Include="..\ECC.Data\ECC.Data.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="Data\simvars.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="Data\simvar-types.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <Target Name="PreBuild" BeforeTargets="PreBuildEvent">

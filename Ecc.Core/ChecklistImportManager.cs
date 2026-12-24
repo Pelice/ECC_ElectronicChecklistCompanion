@@ -29,7 +29,9 @@ namespace ECC.Core
             "Fsuipc_VarID",
             "Fsuipc_ExpectedExactValue",
             "Fsuipc_ExpectedMinValue",
-            "Fsuipc_ExpectedMaxValue"
+            "Fsuipc_ExpectedMaxValue",
+            "SimConnect_Unit",
+            "SimConnect_DataType"
         };
 
         private static readonly string[][] TemplateRows =
@@ -277,6 +279,8 @@ namespace ECC.Core
                     TextBold = ParseBoolean(row.Get("TextBold"), row.RowNumber),
                     Image = row.Get("Image"),
                     SimConnect_VarID = row.Get("SimConnect_VarID"),
+                    SimConnect_Unit = row.Get("SimConnect_Unit"),
+                    SimConnect_DataType = string.IsNullOrWhiteSpace(row.Get("SimConnect_DataType")) ? "FLOAT64" : row.Get("SimConnect_DataType"),
                     SimConnect_ExpectedExactValue = row.Get("SimConnect_ExpectedExactValue"),
                     SimConnect_ExpectedMinValue = row.Get("SimConnect_ExpectedMinValue"),
                     SimConnect_ExpectedMaxValue = row.Get("SimConnect_ExpectedMaxValue"),
@@ -332,10 +336,18 @@ namespace ECC.Core
             return stream.ToArray();
         }
 
+        private static string GetTemplateValue(IReadOnlyList<string> row, int index)
+        {
+            if (index < row.Count && !string.IsNullOrWhiteSpace(row[index]))
+                return row[index];
+
+            return TemplateHeaders[index] == "SimConnect_DataType" ? "FLOAT64" : string.Empty;
+        }
+
         private static void WriteRecord(CsvWriter csv, IReadOnlyList<string> values)
         {
-            foreach (var value in values)
-                csv.WriteField(value);
+            for (var i = 0; i < TemplateHeaders.Length; i++)
+                csv.WriteField(GetTemplateValue(values, i));
 
             csv.NextRecord();
         }
@@ -350,8 +362,8 @@ namespace ECC.Core
 
             for (var row = 0; row < TemplateRows.Length; row++)
             {
-                for (var column = 0; column < TemplateRows[row].Length; column++)
-                    worksheet.Cell(row + 2, column + 1).Value = TemplateRows[row][column];
+                for (var column = 0; column < TemplateHeaders.Length; column++)
+                    worksheet.Cell(row + 2, column + 1).Value = GetTemplateValue(TemplateRows[row], column);
             }
 
             var headerRange = worksheet.Range(1, 1, 1, TemplateHeaders.Length);

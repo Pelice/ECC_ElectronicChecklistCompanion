@@ -1,7 +1,9 @@
 using ECC.Core;
 using ECC.Data;
 using ECC.Data.Models;
+using ECC.Web.Services;
 using Microsoft.EntityFrameworkCore;
+using Moq;
 
 namespace ECC.Tests.Data
 {
@@ -241,6 +243,44 @@ namespace ECC.Tests.Data
             Assert.Single(plane1Checklists);
             Assert.Equal("C1", plane1Checklists[0].ChecklistName);
             Assert.Equal(2, allChecklists.Count);
+        }
+
+        [Fact]
+        public async Task SaveChecklist_AutoMatchesAndPersistsSimConnectData()
+        {
+            var catalog = new Mock<ISimConnectCatalog>();
+            catalog.SetupGet(c => c.Variables).Returns(new List<string> { "BRAKE PARKING INDICATOR" });
+            var manager = new ChecklistAdminManager(
+                _storage,
+                new SimConnectAutoMatcher(catalog.Object));
+            var airplane = await _manager.SaveAirplaneAsync(new Airplane { AirplaneName = "Plane" });
+            var checklist = new Checklist
+            {
+                ChecklistName = "Auto match",
+                AirplaneId = airplane.AirplaneId,
+                Sections = new List<ChecklistSection>
+                {
+                    new ChecklistSection
+                    {
+                        SectionName = "Before start",
+                        ChecklistItems = new List<ChecklistItem>
+                        {
+                            new ChecklistItem
+                            {
+                                Description = "Parking brake",
+                                SimConnect_DataType = string.Empty
+                            }
+                        }
+                    }
+                }
+            };
+
+            var saved = await manager.SaveChecklistAsync(checklist);
+            var loaded = await _manager.GetChecklistAsync(saved.ChecklistId);
+            var item = Assert.Single(Assert.Single(loaded!.Sections).ChecklistItems);
+
+            Assert.Equal("BRAKE PARKING INDICATOR", item.SimConnect_VarID);
+            Assert.Equal("FLOAT64", item.SimConnect_DataType);
         }
 
         public void Dispose()

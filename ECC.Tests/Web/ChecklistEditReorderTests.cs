@@ -2,6 +2,7 @@ using Bunit;
 using ECC.Core;
 using ECC.Data.Models;
 using ECC.Web.Components.Pages.Admin;
+using ECC.Web.Services;
 using Microsoft.Extensions.DependencyInjection;
 using MudBlazor.Services;
 using Moq;
@@ -18,6 +19,10 @@ namespace ECC.Tests.Web.Admin
             JSInterop.Mode = JSRuntimeMode.Loose;
             _mockAdmin = new Mock<IChecklistAdminManager>();
             Services.AddSingleton(_mockAdmin.Object);
+            var catalog = new Mock<ISimConnectCatalog>();
+            catalog.SetupGet(c => c.Variables).Returns(new List<string> { "AIRSPEED TRUE" });
+            catalog.SetupGet(c => c.DataTypes).Returns(new List<string> { "FLOAT64" });
+            Services.AddSingleton(catalog.Object);
             // bUnit provides fake NavigationManager and JSInterop by default
         }
 

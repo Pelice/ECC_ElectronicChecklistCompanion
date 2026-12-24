@@ -2,6 +2,7 @@
 @using ECC.Core
 @using ECC.Data.Models
 @inject IChecklistManager _manager
+@inject ISimConnectReader _simConnectReader
 @inject ILogger<ChecklistPage> _logger
 
 <PageTitle>Checklist - ECC</PageTitle>
@@ -15,11 +16,27 @@
     }
     else
     {
-        <MudButton Variant="Variant.Text" Color="Color.Secondary"
-                   StartIcon="@Icons.Material.Filled.ArrowBack"
-                   Href="@($"/airplane/{airplaneData.AirplaneId}/checklists")" Class="mb-4">
-            Back to checklists
-        </MudButton>
+        <div class="d-flex flex-wrap gap-2 mb-4">
+            <MudButton Variant="Variant.Text" Color="Color.Secondary"
+                       StartIcon="@Icons.Material.Filled.ArrowBack"
+                       Href="@($"/airplane/{airplaneData.AirplaneId}/checklists")">
+                Back to checklists
+            </MudButton>
+            <MudButton Variant="Variant.Outlined" Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.CloudDownload"
+                       OnClick="ReadSimConnectValues" Disabled="@_readingSimConnect">
+                @(_readingSimConnect ? "Reading..." : "Read SimConnect values")
+            </MudButton>
+        </div>
+
+        @if (_simConnectError != null)
+        {
+            <MudAlert Severity="Severity.Error" Class="mb-4">@_simConnectError</MudAlert>
+        }
+        @if (_simConnectMessage != null)
+        {
+            <MudAlert Severity="Severity.Info" Class="mb-4">@_simConnectMessage</MudAlert>
+        }
 
         <MudPaper Elevation="2" Class="pa-4">
             <MudText Typo="Typo.h5" Class="mb-4">@airplaneData.AirplaneName</MudText>
@@ -32,6 +49,27 @@
                 }
             }
         </MudPaper>
+
+        @if (_simConnectReadings.Count > 0)
+        {
+            <MudPaper Elevation="2" Class="pa-4 mt-4">
+                <MudText Typo="Typo.h6" Class="mb-3">SimConnect current values</MudText>
+                <MudTable T="SimConnectReading" Items="_simConnectReadings" Hover="true" Dense="true">
+                    <HeaderContent>
+                        <MudTh>Item</MudTh>
+                        <MudTh>Variable</MudTh>
+                        <MudTh>Current value</MudTh>
+                        <MudTh>Expected value</MudTh>
+                    </HeaderContent>
+                    <RowTemplate>
+                        <MudTd DataLabel="Item">@context.Description</MudTd>
+                        <MudTd DataLabel="Variable">@context.VariableName</MudTd>
+                        <MudTd DataLabel="Current value">@(context.Error ?? context.Value)</MudTd>
+                        <MudTd DataLabel="Expected value">@context.ExpectedValue</MudTd>
+                    </RowTemplate>
+                </MudTable>
+            </MudPaper>
+        }
     }
 </MudContainer>
 
@@ -42,17 +80,67 @@
     public Airplane? airplaneData { get; set; }
 
     private Checklist? _checklist;
+    private IReadOnlyList<SimConnectReading> _simConnectReadings = new List<SimConnectReading>();
+    private bool _readingSimConnect;
+    private string? _simConnectError;
+    private string? _simConnectMessage;
 
     protected override async Task OnParametersSetAsync()
     {
+        _simConnectReadings = new List<SimConnectReading>();
+        _simConnectError = null;
+        _simConnectMessage = null;
+
         if (ChecklistId > 0)
         {
             await LoadAircraftData(ChecklistId);
         }
     }
 
+    private async Task ReadSimConnectValues()
+    {
+        if (_readingSimConnect || _checklist == null)
+            return;
+
+        _simConnectError = null;
+        _simConnectMessage = null;
+        _simConnectReadings = new List<SimConnectReading>();
+        var items = _checklist.Sections
+            .SelectMany(section => section.ChecklistItems)
+            .Where(item => !string.IsNullOrWhiteSpace(item.SimConnect_VarID))
+            .ToList();
+
+        if (items.Count == 0)
+        {
+            _simConnectMessage = "No SimConnect variables configured for this checklist.";
+            return;
+        }
+
+        _readingSimConnect = true;
+        try
+        {
+            _simConnectReadings = await _simConnectReader.ReadAsync(items);
+            var errors = _simConnectReadings.Count(reading => !string.IsNullOrEmpty(reading.Error));
+            _simConnectMessage = errors == 0
+                ? $"Read {items.Count} current value(s) from SimConnect."
+                : $"Read completed with {errors} error(s).";
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error reading SimConnect values for checklist {ChecklistId}", ChecklistId);
+            _simConnectError = $"SimConnect error: {ex.Message}";
+        }
+        finally
+        {
+            _readingSimConnect = false;
+        }
+    }
+
     private async Task LoadAircraftData(int checklistId)
     {
+        airplaneData = null;
+        _checklist = null;
+
         try
         {
             airplaneData = await _manager.GetChecklistForAirplane(checklistId);

@@ -3,7 +3,9 @@
 @implements IDisposable
 @using ECC.Core
 @using ECC.Data.Models
+@using ECC.Web.Services
 @inject IChecklistAdminManager _admin
+@inject ISimConnectCatalog _simConnectCatalog
 @inject NavigationManager _nav
 @inject IJSRuntime _js
 @inject IDialogService _dialog
@@ -94,7 +96,30 @@
                                         </MudItem>
                                         <MudItem xs="12" md="4">
                                             <MudText Typo="Typo.subtitle2" Class="mb-2">SimConnect</MudText>
-                                            <MudTextField @bind-Value="item.SimConnect_VarID" Label="Var ID" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudAutocomplete T="string"
+                                                             Value="item.SimConnect_VarID"
+                                                             ValueChanged="@(value => OnSimConnectVariableChanged(item, value))"
+                                                             Label="SimConnect variable"
+                                                             SearchFunc="SearchSimVars"
+                                                             ToStringFunc="@(value => value ?? string.Empty)"
+                                                             MaxItems="50"
+                                                             MinCharacters="0"
+                                                             ResetValueOnEmptyText="false"
+                                                             Dense="true"
+                                                             Margin="Margin.Dense"
+                                                             Class="mb-2" />
+                                            <MudTextField @bind-Value="item.SimConnect_Unit" Label="Unit (optional)" Margin="Margin.Dense" Class="mb-2" />
+                                            <MudSelect T="string"
+                                                       @bind-Value="item.SimConnect_DataType"
+                                                       Label="Data type"
+                                                       Dense="true"
+                                                       Margin="Margin.Dense"
+                                                       Class="mb-2">
+                                                @foreach (var dataType in _simConnectCatalog.DataTypes)
+                                                {
+                                                    <MudSelectItem T="string" Value="@dataType">@dataType</MudSelectItem>
+                                                }
+                                            </MudSelect>
                                             <MudTextField @bind-Value="item.SimConnect_ExpectedExactValue" Label="Expected exact value" Margin="Margin.Dense" Class="mb-2" />
                                             <MudTextField @bind-Value="item.SimConnect_ExpectedMinValue" Label="Expected min value" Margin="Margin.Dense" Class="mb-2" />
                                             <MudTextField @bind-Value="item.SimConnect_ExpectedMaxValue" Label="Expected max value" Margin="Margin.Dense" />
@@ -187,6 +212,8 @@
                 foreach (var section in _model.Sections)
                 {
                     section.ChecklistItems = section.ChecklistItems.OrderBy(i => i.ItemOrder).ToList();
+                    foreach (var item in section.ChecklistItems)
+                        ApplyDocumentedDataType(item);
                 }
             }
             else
@@ -251,6 +278,29 @@
         _dotNetRef?.Dispose();
     }
 
+    private void OnSimConnectVariableChanged(ChecklistItem item, string? value)
+    {
+        item.SimConnect_VarID = value;
+        item.SimConnect_DataType = _simConnectCatalog.GetDataType(value) ?? "FLOAT64";
+    }
+
+    private void ApplyDocumentedDataType(ChecklistItem item)
+    {
+        var dataType = _simConnectCatalog.GetDataType(item.SimConnect_VarID);
+        if (!string.IsNullOrWhiteSpace(dataType))
+            item.SimConnect_DataType = dataType;
+    }
+
+    private Task<IEnumerable<string>> SearchSimVars(string value, CancellationToken cancellationToken)
+    {
+        var variables = string.IsNullOrWhiteSpace(value)
+            ? _simConnectCatalog.Variables
+            : _simConnectCatalog.Variables.Where(variable =>
+                variable.Contains(value, StringComparison.OrdinalIgnoreCase));
+
+        return Task.FromResult(variables.Take(50));
+    }
+
     private string GetAirplaneName(int airplaneId)
     {
         return _airplanes.FirstOrDefault(a => a.AirplaneId == airplaneId)?.AirplaneName ?? $"#{airplaneId}";
@@ -307,6 +357,8 @@
             TextBackgroundColor = string.Empty,
             TextBold = false,
             SimConnect_VarID = string.Empty,
+            SimConnect_Unit = string.Empty,
+            SimConnect_DataType = "FLOAT64",
             SimConnect_ExpectedExactValue = string.Empty,
             SimConnect_ExpectedMinValue = string.Empty,
             SimConnect_ExpectedMaxValue = string.Empty,

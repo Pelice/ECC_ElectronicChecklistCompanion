@@ -1,7 +1,9 @@
 using ECC.Core;
+using CTrue.FsConnect;
 using ECC.Data;
 using ECC.Web.Components;
 using ECC.Web.ErrorHandling;
+using ECC.Web.Services;
 using MudBlazor.Services;
 using Serilog;
 
@@ -53,6 +55,12 @@ try
     builder.Services.AddSingleton<IAdminStorageManager>(adminStorage);
     builder.Services.AddSingleton<IChecklistAdminManager, ChecklistAdminManager>();
     builder.Services.AddSingleton<IChecklistImportManager, ChecklistImportManager>();
+    builder.Services.AddSingleton<IFsConnect, FsConnect>();
+    builder.Services.AddSingleton<ISimConnectReader, SimConnectReader>();
+    builder.Services.AddSingleton<SimConnectConnectionStatus>();
+    builder.Services.AddSingleton<ISimConnectCatalog, SimConnectCatalog>();
+    builder.Services.AddSingleton<ISimConnectAutoMatcher, SimConnectAutoMatcher>();
+    builder.Services.AddHostedService<SimConnectConnectionMonitor>();
 
     var app = builder.Build();
 

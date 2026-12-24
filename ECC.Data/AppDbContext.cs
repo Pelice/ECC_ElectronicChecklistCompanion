@@ -63,6 +63,8 @@ namespace ECC.Data
                 entity.Property(e => e.TextColor).HasMaxLength(50);
                 entity.Property(e => e.TextBackgroundColor).HasMaxLength(50);
                 entity.Property(e => e.SimConnect_VarID).HasMaxLength(200);
+                entity.Property(e => e.SimConnect_Unit).HasMaxLength(100);
+                entity.Property(e => e.SimConnect_DataType).HasMaxLength(50);
                 entity.Property(e => e.SimConnect_ExpectedExactValue).HasMaxLength(200);
                 entity.Property(e => e.SimConnect_ExpectedMinValue).HasMaxLength(200);
                 entity.Property(e => e.SimConnect_ExpectedMaxValue).HasMaxLength(200);

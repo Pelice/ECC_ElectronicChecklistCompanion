@@ -1,0 +1,31 @@
+@using ECC.Web.Services
+@implements IDisposable
+@inject SimConnectConnectionStatus _status
+
+<MudButton Variant="Variant.Filled"
+           Color="@(_status.IsConnected ? Color.Success : Color.Error)"
+           Size="Size.Small"
+           Class="mr-2">
+    @(_status.IsConnected ? "SimConnect: Online" : "SimConnect: Offline")
+</MudButton>
+
+@code {
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        _status.Changed += OnStatusChanged;
+    }
+
+    private void OnStatusChanged()
+    {
+        if (!_disposed)
+            _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void Dispose()
+    {
+        _disposed = true;
+        _status.Changed -= OnStatusChanged;
+    }
+}

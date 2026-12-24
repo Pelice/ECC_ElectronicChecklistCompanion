@@ -32,8 +32,7 @@ namespace ECC.Web.Services
             try
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                await EnsureConnectedAsync(cancellationToken);
-                return _fsConnect.Connected;
+                return await EnsureConnectedAsync(cancellationToken);
             }
             finally
             {
@@ -55,7 +54,9 @@ namespace ECC.Web.Services
             try
             {
                 ObjectDisposedException.ThrowIf(_disposed, this);
-                await EnsureConnectedAsync(cancellationToken);
+                var connected = await EnsureConnectedAsync(cancellationToken);
+                if (!connected)
+                    return readings;
 
                 for (var i = 0; i < itemList.Count; i++)
                 {
@@ -94,10 +95,10 @@ namespace ECC.Web.Services
             };
         }
 
-        private async Task EnsureConnectedAsync(CancellationToken cancellationToken)
+        private async Task<bool> EnsureConnectedAsync(CancellationToken cancellationToken)
         {
             if (_fsConnect.Connected)
-                return;
+                return true;
 
             _definitionIds.Clear();
             var connected = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -115,15 +116,14 @@ namespace ECC.Web.Services
                     _fsConnect.SimConnectFileLocation = SimConnectFileLocation.Local;
                     _fsConnect.Connect("ECC", _hostName, _port, SimConnectProtocol.Ipv4);
                 }
-                catch (Exception ex)
+                catch (Exception)
                 {
-                    throw new InvalidOperationException(
-                        $"Unable to connect to MSFS at {_hostName}:{_port}. Ensure MSFS is running and SimConnect is enabled. {ex.Message}",
-                        ex);
+                    // An unavailable simulator is a normal offline state.
+                    return false;
                 }
 
                 if (_fsConnect.Connected)
-                    connected.TrySetResult(true);
+                    return true;
 
                 try
                 {
@@ -131,9 +131,10 @@ namespace ECC.Web.Services
                 }
                 catch (TimeoutException)
                 {
-                    throw new TimeoutException(
-                        $"Timed out connecting to MSFS at {_hostName}:{_port}. Check the SimConnect.xml configuration and that the simulator is running.");
+                    return false;
                 }
+
+                return _fsConnect.Connected;
             }
             finally
             {

@@ -22,6 +22,35 @@ namespace ECC.Tests.Web.Admin
         }
 
         [Fact]
+        public async Task ConnectionComError_IsIgnoredAndReadsAreSkipped()
+        {
+            var fsConnect = new Mock<IFsConnect>();
+            fsConnect.Setup(f => f.Connect("ECC", "localhost", 500, SimConnectProtocol.Ipv4))
+                .Throws(new Exception("Could not connect to Flight Simulator: Unexpected HRESULT has been returned from a call to a COM component."));
+            using var reader = new SimConnectReader(new ConfigurationBuilder().Build(), fsConnect.Object);
+            var item = new ChecklistItem
+            {
+                ChecklistItemId = 1,
+                Description = "Airspeed",
+                SimConnect_VarID = "AIRSPEED TRUE",
+                SimConnect_DataType = "FLOAT64"
+            };
+
+            var connected = await reader.CheckConnectionAsync();
+            var readings = await reader.ReadAsync(new[] { item });
+
+            Assert.False(connected);
+            var reading = Assert.Single(readings);
+            Assert.Null(reading.Value);
+            Assert.Null(reading.Error);
+            fsConnect.Verify(f => f.RequestData(
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<uint>(),
+                It.IsAny<FsConnectSimobjectType>()), Times.Never);
+        }
+
+        [Fact]
         public async Task ReadAsync_InvalidDataType_ReturnsItemError()
         {
             var fsConnect = new Mock<IFsConnect>();

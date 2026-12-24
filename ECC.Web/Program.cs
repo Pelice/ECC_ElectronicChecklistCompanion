@@ -52,6 +52,7 @@ try
     var adminStorage = new AdminStorageManager(storageFolder, databaseFileName);
     builder.Services.AddSingleton<IAdminStorageManager>(adminStorage);
     builder.Services.AddSingleton<IChecklistAdminManager, ChecklistAdminManager>();
+    builder.Services.AddSingleton<IChecklistImportManager, ChecklistImportManager>();
 
     var app = builder.Build();
 
@@ -71,6 +72,29 @@ try
 
     app.MapRazorComponents<App>()
         .AddInteractiveServerRenderMode();
+
+    app.MapGet("/api/checklist-template/{format}", (string format, IChecklistImportManager importManager) =>
+    {
+        IResult result;
+        try
+        {
+            var isExcel = format.Equals("xlsx", StringComparison.OrdinalIgnoreCase);
+            var contentType = isExcel
+                ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                : "text/csv";
+            var extension = isExcel ? "xlsx" : "csv";
+            result = Results.File(
+                importManager.CreateTemplate(format),
+                contentType,
+                $"checklist-import-template.{extension}");
+        }
+        catch (ArgumentException ex)
+        {
+            result = Results.BadRequest(ex.Message);
+        }
+
+        return result;
+    });
 
     app.Run();
 

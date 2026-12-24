@@ -38,3 +38,44 @@
     letter-spacing: 0.5px;
 }
 
+.guided-item {
+    animation: pulse 2s infinite;
+}
+
+@keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(89, 74, 226, 0.4); }
+    70% { box-shadow: 0 0 0 10px rgba(89, 74, 226, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(89, 74, 226, 0); }
+}
+
+/* Guided mode: fixed-height scrollable viewport with full item list */
+.guided-viewport {
+    height: 320px; /* fixed height keeps action buttons in place */
+    overflow-y: auto;
+    overflow-x: hidden;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 4px;
+    border: 1px solid #e0e0e0;
+    border-radius: 8px;
+    scroll-behavior: smooth;
+}
+
+.guided-viewport .mud-paper {
+    min-height: 72px; /* at least 2 lines of text per item */
+    flex-shrink: 0;
+}
+
+.guided-list-row {
+    flex-shrink: 0;
+}
+
+.guided-side-item {
+    transition: opacity 0.3s ease;
+}
+
+.guided-actions {
+    min-height: 48px; /* keep buttons in a fixed position */
+}
+

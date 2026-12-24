@@ -91,6 +91,184 @@ namespace ECC.Tests.Web.Components
             Assert.NotNull(cut);
             Assert.Contains("Empty Section", cut.Markup);
         }
+
+        [Fact]
+        public void ShowsStartGuidedButton_WhenItemsExist()
+        {
+            // Arrange
+            var items = new List<ChecklistItem>
+            {
+                new ChecklistItem { Description = "Item 1", Value = "V1" }
+            };
+
+            // Act
+            var cut = RenderComponent<SectionView>(parameters => parameters
+                .Add(p => p.SectionName, "Test Section")
+                .Add(p => p.ChecklistItems, items));
+
+            // Assert
+            Assert.Contains("Start guided check", cut.Markup);
+        }
+
+        [Fact]
+        public void GuidedMode_ShowsFirstItemAndProgress()
+        {
+            // Arrange
+            var items = new List<ChecklistItem>
+            {
+                new ChecklistItem { Description = "Item 1", Value = "V1" },
+                new ChecklistItem { Description = "Item 2", Value = "V2" },
+                new ChecklistItem { Description = "Item 3", Value = "V3" }
+            };
+
+            var cut = RenderComponent<SectionView>(parameters => parameters
+                .Add(p => p.SectionName, "Test Section")
+                .Add(p => p.ChecklistItems, items));
+
+            // Act - click start guided
+            var startButton = cut.FindAll("button").First(b => b.TextContent.Contains("Start guided check"));
+            startButton.Click();
+
+            // Assert
+            Assert.Contains("Item 1 of 3", cut.Markup);
+            Assert.Contains("Confirm", cut.Markup);
+        }
+
+        [Fact]
+        public void GuidedMode_ConfirmAndNext_AdvancesToNextItem()
+        {
+            // Arrange
+            var items = new List<ChecklistItem>
+            {
+                new ChecklistItem { Description = "Item 1", Value = "V1" },
+                new ChecklistItem { Description = "Item 2", Value = "V2" }
+            };
+
+            var cut = RenderComponent<SectionView>(parameters => parameters
+                .Add(p => p.SectionName, "Test Section")
+                .Add(p => p.ChecklistItems, items));
+
+            // Start guided mode
+            var startButton = cut.FindAll("button").First(b => b.TextContent.Contains("Start guided check"));
+            startButton.Click();
+
+            // Act - confirm first item
+            var confirmButton = cut.FindAll("button").First(b => b.TextContent.Contains("Confirm"));
+            confirmButton.Click();
+
+            // Assert
+            Assert.Contains("Item 2 of 2", cut.Markup);
+            Assert.True(items[0].Checked);
+            Assert.False(items[1].Checked);
+        }
+
+        [Fact]
+        public void GuidedMode_CompletesSection_AfterAllItemsConfirmed()
+        {
+            // Arrange
+            var items = new List<ChecklistItem>
+            {
+                new ChecklistItem { Description = "Item 1", Value = "V1" }
+            };
+
+            var cut = RenderComponent<SectionView>(parameters => parameters
+                .Add(p => p.SectionName, "Test Section")
+                .Add(p => p.ChecklistItems, items));
+
+            // Start guided mode
+            var startButton = cut.FindAll("button").First(b => b.TextContent.Contains("Start guided check"));
+            startButton.Click();
+
+            // Act - confirm the only item
+            var confirmButton = cut.FindAll("button").First(b => b.TextContent.Contains("Confirm"));
+            confirmButton.Click();
+
+            // Assert
+            Assert.Contains("completed", cut.Markup.ToLower());
+            Assert.True(items[0].Checked);
+        }
+
+        [Fact]
+        public void GuidedMode_ExitReturnsToNormalView()
+        {
+            // Arrange
+            var items = new List<ChecklistItem>
+            {
+                new ChecklistItem { Description = "Item 1", Value = "V1" }
+            };
+
+            var cut = RenderComponent<SectionView>(parameters => parameters
+                .Add(p => p.SectionName, "Test Section")
+                .Add(p => p.ChecklistItems, items));
+
+            // Start guided mode
+            var startButton = cut.FindAll("button").First(b => b.TextContent.Contains("Start guided check"));
+            startButton.Click();
+
+            // Act - exit guided mode
+            var exitButton = cut.FindAll("button").First(b => b.TextContent.Contains("Exit guided"));
+            exitButton.Click();
+
+            // Assert
+            Assert.Contains("Start guided check", cut.Markup);
+        }
+
+        [Fact]
+        public void GuidedMode_ViewportShowsAllItemsWithIds()
+        {
+            // Arrange
+            var items = new List<ChecklistItem>
+            {
+                new ChecklistItem { Description = "Item 1", Value = "V1" },
+                new ChecklistItem { Description = "Item 2", Value = "V2" },
+                new ChecklistItem { Description = "Item 3", Value = "V3" }
+            };
+
+            var cut = RenderComponent<SectionView>(parameters => parameters
+                .Add(p => p.SectionName, "Test Section")
+                .Add(p => p.ChecklistItems, items));
+
+            // Start guided mode
+            var startButton = cut.FindAll("button").First(b => b.TextContent.Contains("Start guided check"));
+            startButton.Click();
+
+            // Assert - all items are rendered with guided-item ids
+            Assert.Contains("guided-item-0", cut.Markup);
+            Assert.Contains("guided-item-1", cut.Markup);
+            Assert.Contains("guided-item-2", cut.Markup);
+            Assert.Contains("Item 1", cut.Markup);
+            Assert.Contains("Item 2", cut.Markup);
+            Assert.Contains("Item 3", cut.Markup);
+            Assert.Contains("guided-viewport", cut.Markup);
+        }
+
+        [Fact]
+        public void GuidedMode_AfterConfirm_ShowsCompletedAndCurrentStates()
+        {
+            // Arrange
+            var items = new List<ChecklistItem>
+            {
+                new ChecklistItem { Description = "Item 1", Value = "V1" },
+                new ChecklistItem { Description = "Item 2", Value = "V2" }
+            };
+
+            var cut = RenderComponent<SectionView>(parameters => parameters
+                .Add(p => p.SectionName, "Test Section")
+                .Add(p => p.ChecklistItems, items));
+
+            // Start guided mode
+            var startButton = cut.FindAll("button").First(b => b.TextContent.Contains("Start guided check"));
+            startButton.Click();
+
+            // Act - confirm first item
+            var confirmButton = cut.FindAll("button").First(b => b.TextContent.Contains("Confirm"));
+            confirmButton.Click();
+
+            // Assert - first item is checked, we're on item 2
+            Assert.True(items[0].Checked);
+            Assert.False(items[1].Checked);
+            Assert.Contains("Item 2 of 2", cut.Markup);
+        }
     }
 
     public class ChecklistItemViewTests : TestContext

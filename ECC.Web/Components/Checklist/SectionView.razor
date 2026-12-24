@@ -1,11 +1,90 @@
 @using ECC.Data.Models
+@inject IJSRuntime JS
 
 <MudPaper Elevation="2" Class="ma-2 pa-4 section-card">
     <MudText Typo="Typo.h5" Color="Color.Primary" Class="mb-3 section-title">@SectionName</MudText>
     <MudDivider Class="mb-3" />
-    @foreach (var i in ChecklistItems)
+
+    @if (!IsGuidedMode)
     {
-        <ChecklistItemView Item="i" />
+        @* Normal view: list of all items + start button *@
+        @if (ChecklistItems.Any())
+        {
+            <MudButton Variant="Variant.Filled"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.PlayArrow"
+                       OnClick="StartGuidedMode"
+                       Class="mb-3">
+                Start guided check
+            </MudButton>
+        }
+        @foreach (var i in ChecklistItems)
+        {
+            <ChecklistItemView Item="i" />
+        }
+    }
+    else
+    {
+        @* Guided mode: full scrollable list *@
+        @if (IsSectionComplete)
+        {
+            <MudAlert Severity="Severity.Success" Variant="Variant.Filled" Class="mb-3">
+                Section "@SectionName" completed! All @ChecklistItems.Count items checked.
+            </MudAlert>
+            <MudButton Variant="Variant.Outlined"
+                       Color="Color.Primary"
+                       StartIcon="@Icons.Material.Filled.Replay"
+                       OnClick="RestartGuidedMode"
+                       Class="mr-2">
+                Restart
+            </MudButton>
+            <MudButton Variant="Variant.Text"
+                       Color="Color.Secondary"
+                       OnClick="ExitGuidedMode">
+                Back to section
+            </MudButton>
+        }
+        else
+        {
+            @* Progress indicator *@
+            <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-2">
+                Item @(_currentItemIndex + 1) of @ChecklistItems.Count
+            </MudText>
+            <MudProgressLinear Value="@GetProgressPercentage()" Color="Color.Primary" Class="mb-3" />
+
+            @* Full scrollable list — all items always visible *@
+            <div class="guided-viewport">
+                @for (int idx = 0; idx < ChecklistItems.Count; idx++)
+                {
+                    var itemIndex = idx;
+                    var item = ChecklistItems[idx];
+                    var isCurrent = idx == _currentItemIndex;
+                    var isDone = idx < _currentItemIndex;
+
+                    <div id="guided-item-@itemIndex" class="guided-list-row">
+                        <ChecklistItemView Item="item"
+                                           IsHighlighted="isCurrent"
+                                           IsCompleted="isDone"
+                                           IsUpcoming="!isCurrent && !isDone" />
+                    </div>
+                }
+            </div>
+
+            @* Navigation buttons — always in the same position *@
+            <div class="d-flex gap-2 mt-4 guided-actions">
+                <MudButton Variant="Variant.Filled"
+                           Color="Color.Success"
+                           StartIcon="@Icons.Material.Filled.Check"
+                           OnClick="ConfirmAndNext">
+                    Confirm &amp; Next
+                </MudButton>
+                <MudButton Variant="Variant.Text"
+                           Color="Color.Secondary"
+                           OnClick="ExitGuidedMode">
+                    Exit guided
+                </MudButton>
+            </div>
+        }
     }
 </MudPaper>
 
@@ -15,4 +94,77 @@
 
     [Parameter]
     public List<ChecklistItem> ChecklistItems { get; set; } = new List<ChecklistItem>();
+
+    private bool IsGuidedMode = false;
+    private bool IsSectionComplete = false;
+    private int _currentItemIndex = 0;
+
+    private async Task StartGuidedMode()
+    {
+        IsGuidedMode = true;
+        IsSectionComplete = false;
+        _currentItemIndex = 0;
+
+        // Reset all items to unchecked for a fresh guided run
+        foreach (var item in ChecklistItems)
+        {
+            item.Checked = false;
+        }
+
+        await ScrollToCurrentItem();
+    }
+
+    private async Task ConfirmAndNext()
+    {
+        if (_currentItemIndex < ChecklistItems.Count)
+        {
+            ChecklistItems[_currentItemIndex].Checked = true;
+            _currentItemIndex++;
+        }
+
+        if (_currentItemIndex >= ChecklistItems.Count)
+        {
+            IsSectionComplete = true;
+        }
+        else
+        {
+            await ScrollToCurrentItem();
+        }
+    }
+
+    private void RestartGuidedMode()
+    {
+        _currentItemIndex = 0;
+        IsSectionComplete = false;
+        foreach (var item in ChecklistItems)
+        {
+            item.Checked = false;
+        }
+        _ = ScrollToCurrentItem();
+    }
+
+    private void ExitGuidedMode()
+    {
+        IsGuidedMode = false;
+        IsSectionComplete = false;
+        _currentItemIndex = 0;
+    }
+
+    private double GetProgressPercentage()
+    {
+        if (ChecklistItems.Count == 0) return 0;
+        return (double)_currentItemIndex / ChecklistItems.Count * 100;
+    }
+
+    private async Task ScrollToCurrentItem()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("eccGuidedScroll.scrollToItem", $"guided-item-{_currentItemIndex}");
+        }
+        catch
+        {
+            // JS interop may not be available during prerendering — ignore
+        }
+    }
 }

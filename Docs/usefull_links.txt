@@ -1,0 +1,7 @@
+## Docs
+SimConnect variables: https://docs.flightsimulator.com/html/Programming_Tools/SimVars/Simulation_Variables.htm
+FSUIPC7 docs: https://fsuipc.com/download/FSUIPC7_Documentation.zip
+
+## c# Libraries
+https://github.com/CsSimConnect/CsSimConnect
+https://github.com/c-true/FsConnect

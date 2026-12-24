@@ -1,0 +1,125 @@
+@page "/error/{ErrorId:guid}"
+@rendermode InteractiveServer
+@using ECC.Web.ErrorHandling
+@inject ErrorTracker _tracker
+@inject IJSRuntime _js
+
+<PageTitle>Error @ErrorId - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    @if (_details == null)
+    {
+        <MudAlert Severity="Severity.Warning" Variant="Variant.Filled">
+            Error details not found for id @ErrorId. It may have expired (server restarted).
+        </MudAlert>
+        <MudButton Variant="Variant.Filled" Color="Color.Primary" Href="/" Class="mt-4">
+            Back to home
+        </MudButton>
+    }
+    else
+    {
+        @* User-friendly header *@
+        <MudPaper Elevation="2" Class="pa-6 mb-4" Style="text-align: center;">
+            <MudIcon Icon="@Icons.Material.Filled.ErrorOutline" Color="Color.Error" Size="Size.Large" Class="mb-2" />
+            <MudText Typo="Typo.h4" Class="mb-2">Something went wrong</MudText>
+            <MudText Typo="Typo.body1" Color="Color.Secondary" Class="mb-4">
+                An unexpected error occurred. You can report it using the button below.
+            </MudText>
+            <MudText Typo="Typo.caption">Error ID: @_details.ErrorId</MudText>
+            <div class="mt-4 d-flex gap-2 justify-center">
+                <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                           StartIcon="@Icons.Material.Filled.ContentCopy"
+                           OnClick="CopyGitHubReport">
+                    Copy report for GitHub issue
+                </MudButton>
+                <MudButton Variant="Variant.Outlined" Color="Color.Secondary"
+                           StartIcon="@Icons.Material.Filled.Home"
+                           Href="/">
+                    Back to home
+                </MudButton>
+            </div>
+            @if (_copied)
+            {
+                <MudAlert Severity="Severity.Success" Class="mt-3" Dense="true">
+                    Report copied to clipboard. Paste it into a new GitHub issue.
+                </MudAlert>
+            }
+        </MudPaper>
+
+        @* Technical details (collapsible) *@
+        <MudExpansionPanels>
+            <MudExpansionPanel Text="Technical details" Icon="@Icons.Material.Filled.BugReport">
+                <MudText Typo="Typo.subtitle2" Class="mt-2">Exception</MudText>
+                <MudPaper Elevation="0" Class="pa-3 mb-3" Style="background-color: #fafafa;">
+                    <MudText Typo="Typo.body2"><strong>Type:</strong> @_details.ExceptionType</MudText>
+                    <MudText Typo="Typo.body2"><strong>Message:</strong> @_details.Message</MudText>
+                    @if (_details.InnerExceptionType != null)
+                    {
+                        <MudText Typo="Typo.body2" Class="mt-2">
+                            <strong>Inner exception:</strong> @_details.InnerExceptionType — @_details.InnerExceptionMessage
+                        </MudText>
+                    }
+                </MudPaper>
+
+                <MudText Typo="Typo.subtitle2">Stack trace</MudText>
+                <MudPaper Elevation="0" Class="pa-3 mb-3" Style="background-color: #fafafa; overflow-x: auto;">
+                    <pre style="font-size: 0.75rem; white-space: pre-wrap;">@_details.StackTrace</pre>
+                    @if (!string.IsNullOrEmpty(_details.InnerExceptionStackTrace))
+                    {
+                        <MudDivider Class="my-2" />
+                        <MudText Typo="Typo.caption">Inner exception:</MudText>
+                        <pre style="font-size: 0.75rem; white-space: pre-wrap;">@_details.InnerExceptionStackTrace</pre>
+                    }
+                </MudPaper>
+
+                <MudText Typo="Typo.subtitle2">Request & environment</MudText>
+                <MudPaper Elevation="0" Class="pa-3" Style="background-color: #fafafa;">
+                    <MudSimpleTable Dense="true" Style="background-color: transparent;">
+                        <tbody>
+                            <tr><td><strong>Timestamp (UTC)</strong></td><td>@_details.Timestamp.ToString("yyyy-MM-dd HH:mm:ss")</td></tr>
+                            <tr><td><strong>Method</strong></td><td>@_details.RequestMethod</td></tr>
+                            <tr><td><strong>Path</strong></td><td>@_details.RequestPath</td></tr>
+                            <tr><td><strong>Environment</strong></td><td>@_details.EnvironmentName</td></tr>
+                            <tr><td><strong>.NET version</strong></td><td>@_details.DotNetVersion</td></tr>
+                            <tr><td><strong>OS</strong></td><td>@_details.OSVersion</td></tr>
+                            <tr><td><strong>Machine</strong></td><td>@_details.MachineName</td></tr>
+                            @if (!string.IsNullOrEmpty(_details.UserAgent))
+                            {
+                                <tr><td><strong>User-Agent</strong></td><td style="word-break: break-all;">@_details.UserAgent</td></tr>
+                            }
+                        </tbody>
+                    </MudSimpleTable>
+                </MudPaper>
+
+                @if (!string.IsNullOrEmpty(_details.ExceptionDataJson))
+                {
+                    <MudText Typo="Typo.subtitle2" Class="mt-3">Exception data</MudText>
+                    <MudPaper Elevation="0" Class="pa-3" Style="background-color: #fafafa;">
+                        <pre style="font-size: 0.75rem;">@_details.ExceptionDataJson</pre>
+                    </MudPaper>
+                }
+            </MudExpansionPanel>
+        </MudExpansionPanels>
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public Guid ErrorId { get; set; }
+
+    private ErrorDetails? _details;
+    private bool _copied;
+
+    protected override void OnParametersSet()
+    {
+        _details = _tracker.GetById(ErrorId);
+    }
+
+    private async Task CopyGitHubReport()
+    {
+        if (_details == null) return;
+        var markdown = _details.ToGitHubMarkdown();
+        await _js.InvokeVoidAsync("eccClipboard.copyText", markdown);
+        _copied = true;
+    }
+}

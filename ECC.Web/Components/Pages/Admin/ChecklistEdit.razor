@@ -1,0 +1,305 @@
+@page "/admin/checklist/new"
+@page "/admin/checklist/{ChecklistId:int}/edit"
+@rendermode InteractiveServer
+@implements IDisposable
+@using ECC.Core
+@using ECC.Data.Models
+@inject IChecklistAdminManager _admin
+@inject NavigationManager _nav
+@inject IJSRuntime _js
+@inject ILogger<ChecklistEdit> _logger
+
+<PageTitle>@(IsNew ? "New checklist" : "Edit checklist") - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-1">@(IsNew ? "New checklist" : $"Edit checklist #{ChecklistId}")</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">Step 3 of 3 — Edit the checklist details below. Drag items to reorder them.</MudText>
+
+    @if (_errorMessage != null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    }
+
+    @if (_loaded)
+    {
+        <MudPaper Elevation="2" Class="pa-4 mb-4">
+            <MudGrid Spacing="2">
+                <MudItem xs="12" md="6">
+                    <MudTextField @bind-Value="_model.ChecklistName" Label="Checklist name" Required="true" Margin="Margin.Dense" />
+                </MudItem>
+                <MudItem xs="12" md="6">
+                    <MudTextField Value="@GetAirplaneName(_model.AirplaneId)" Label="Airplane (fixed)" Disabled="true" Margin="Margin.Dense" />
+                </MudItem>
+            </MudGrid>
+        </MudPaper>
+
+        @* Sections *@
+        @for (int s = 0; s < _model.Sections.Count; s++)
+        {
+            var sectionIndex = s;
+            var section = _model.Sections[s];
+
+            <MudPaper Elevation="1" Class="pa-3 mb-3 section-card">
+                <div class="d-flex justify-content-between align-center mb-2">
+                    <MudTextField @bind-Value="section.SectionName" Label="@($"Section {sectionIndex + 1} name")" Margin="Margin.Dense" Class="flex-grow-1 mr-2" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                   OnClick="@(() => RemoveSection(sectionIndex))" />
+                </div>
+
+                @* Items — draggable rows, one per line *@
+                <div id="sortable-section-@sectionIndex" data-section-index="@sectionIndex" class="sortable-container">
+                    @for (int i = 0; i < section.ChecklistItems.Count; i++)
+                    {
+                        var sectionIdx = sectionIndex;
+                        var itemIndex = i;
+                        var item = section.ChecklistItems[i];
+
+                        <div class="sortable-item" draggable="true" data-item-index="@itemIndex">
+                            <MudGrid Spacing="1" Class="mb-1 align-center">
+                                <MudItem xs="1" Class="drag-handle d-flex align-center justify-center">
+                                    <MudIcon Icon="@Icons.Material.Filled.DragIndicator" Color="Color.Secondary" Size="Size.Small" />
+                                </MudItem>
+                                <MudItem xs="11" md="3">
+                                    <MudTextField @bind-Value="item.Description" Label="Description" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="6" md="2">
+                                    <MudTextField @bind-Value="item.Value" Label="Value" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="6" md="5">
+                                    <MudTextField @bind-Value="item.Notes" Label="Notes" Variant="Variant.Outlined" Margin="Margin.Dense" />
+                                </MudItem>
+                                <MudItem xs="12" md="1" Class="d-flex justify-end">
+                                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small"
+                                                   OnClick="@(() => RemoveItem(sectionIdx, itemIndex))" />
+                                </MudItem>
+                            </MudGrid>
+                        </div>
+                    }
+                </div>
+
+                <MudButton Variant="Variant.Outlined" Color="Color.Primary" Size="Size.Small"
+                           StartIcon="@Icons.Material.Filled.Add"
+                           OnClick="@(() => AddItem(sectionIndex))" Class="mt-2">
+                    Add item
+                </MudButton>
+            </MudPaper>
+        }
+
+        <MudButton Variant="Variant.Filled" Color="Color.Secondary" StartIcon="@Icons.Material.Filled.Add"
+                   OnClick="AddSection" Class="mb-4">
+            Add section
+        </MudButton>
+
+        <div class="d-flex gap-2 mb-4">
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" OnClick="Save" Disabled="@_saving">
+                @(_saving ? "Saving..." : "Save checklist")
+            </MudButton>
+            <MudButton Variant="Variant.Text" Color="Color.Secondary" OnClick="GoBack">Cancel</MudButton>
+        </div>
+    }
+    else
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public int? ChecklistId { get; set; }
+
+    [SupplyParameterFromQuery]
+    public int? AirplaneIdFromQuery { get; set; }
+
+    private bool IsNew => ChecklistId == null;
+    private Checklist _model = new();
+    private List<Airplane> _airplanes = new();
+    private bool _loaded;
+    private bool _saving;
+    private bool _sortableDirty = true;
+    private string? _errorMessage;
+    private DotNetObjectReference<ChecklistEdit>? _dotNetRef;
+
+    protected override void OnInitialized()
+    {
+        _dotNetRef = DotNetObjectReference.Create(this);
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _airplanes = await _admin.GetAirplanesAsync();
+
+        if (IsNew)
+        {
+            _model = new Checklist
+            {
+                // Pre-select the airplane coming from step 2, if provided
+                AirplaneId = AirplaneIdFromQuery ?? _airplanes.FirstOrDefault()?.AirplaneId ?? 0,
+                Sections = new List<ChecklistSection>()
+            };
+            _loaded = true;
+        }
+        else
+        {
+            _loaded = false;
+            var checklist = await _admin.GetChecklistAsync(ChecklistId!.Value);
+            if (checklist != null)
+            {
+                _model = checklist;
+                // Ordina sections e items
+                _model.Sections = _model.Sections.OrderBy(s => s.SectionOrder).ToList();
+                foreach (var section in _model.Sections)
+                {
+                    section.ChecklistItems = section.ChecklistItems.OrderBy(i => i.ItemOrder).ToList();
+                }
+            }
+            else
+            {
+                _errorMessage = $"Checklist {ChecklistId} not found.";
+            }
+            _loaded = true;
+        }
+        _sortableDirty = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!_loaded || !_sortableDirty || _dotNetRef == null) return;
+
+        try
+        {
+            for (int s = 0; s < _model.Sections.Count; s++)
+            {
+                await _js.InvokeVoidAsync("eccSortable.init", _dotNetRef, $"#sortable-section-{s}");
+            }
+            _sortableDirty = false;
+        }
+        catch (InvalidOperationException)
+        {
+            // JS interop not available yet (prerendering) — will retry on next render
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not initialize sortable for checklist sections");
+        }
+    }
+
+    /// <summary>
+    /// Called from JavaScript after a drag & drop reorder.
+    /// orderedIndices contains the ORIGINAL indices in their new sequence.
+    /// </summary>
+    [JSInvokable]
+    public void OnItemsReordered(int sectionIndex, int[] orderedIndices)
+    {
+        if (sectionIndex < 0 || sectionIndex >= _model.Sections.Count) return;
+
+        var items = _model.Sections[sectionIndex].ChecklistItems;
+        if (orderedIndices.Length != items.Count) return;
+        if (orderedIndices.Any(i => i < 0 || i >= items.Count)) return;
+
+        _model.Sections[sectionIndex].ChecklistItems =
+            orderedIndices.Select(i => items[i]).ToList();
+
+        // Renumber ItemOrder sequentially
+        for (int k = 0; k < _model.Sections[sectionIndex].ChecklistItems.Count; k++)
+        {
+            _model.Sections[sectionIndex].ChecklistItems[k].ItemOrder = k + 1;
+        }
+
+        _sortableDirty = true;
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        _dotNetRef?.Dispose();
+    }
+
+    private string GetAirplaneName(int airplaneId)
+    {
+        return _airplanes.FirstOrDefault(a => a.AirplaneId == airplaneId)?.AirplaneName ?? $"#{airplaneId}";
+    }
+
+    private void AddSection()
+    {
+        _model.Sections.Add(new ChecklistSection
+        {
+            SectionName = $"New section {_model.Sections.Count + 1}",
+            SectionOrder = _model.Sections.Count + 1,
+            ChecklistItems = new List<ChecklistItem>()
+        });
+        _sortableDirty = true;
+    }
+
+    private void RemoveSection(int index)
+    {
+        _model.Sections.RemoveAt(index);
+        _sortableDirty = true;
+    }
+
+    private void AddItem(int sectionIndex)
+    {
+        // Initialize ALL model fields with defaults so they are persisted to the DB
+        _model.Sections[sectionIndex].ChecklistItems.Add(new ChecklistItem
+        {
+            Description = "New item",
+            Value = string.Empty,
+            Notes = string.Empty,
+            Image = string.Empty,
+            Checked = false,
+            TextColor = string.Empty,
+            TextBackgroundColor = string.Empty,
+            TextBold = false,
+            SimConnect_VarID = string.Empty,
+            SimConnect_ExpectedExactValue = string.Empty,
+            SimConnect_ExpectedMinValue = string.Empty,
+            SimConnect_ExpectedMaxValue = string.Empty,
+            Fsuipc_VarID = string.Empty,
+            Fsuipc_ExpectedExactValue = string.Empty,
+            Fsuipc_ExpectedMinValue = string.Empty,
+            Fsuipc_ExpectedMaxValue = string.Empty,
+            ItemOrder = _model.Sections[sectionIndex].ChecklistItems.Count + 1
+        });
+        _sortableDirty = true;
+    }
+
+    private void RemoveItem(int sectionIndex, int itemIndex)
+    {
+        _model.Sections[sectionIndex].ChecklistItems.RemoveAt(itemIndex);
+        _sortableDirty = true;
+    }
+
+    private async Task Save()
+    {
+        if (string.IsNullOrWhiteSpace(_model.ChecklistName))
+        {
+            _errorMessage = "Checklist name is required.";
+            return;
+        }
+
+        _saving = true;
+        try
+        {
+            await _admin.SaveChecklistAsync(_model);
+            // Back to step 2: checklist list for the airplane
+            _nav.NavigateTo($"/admin/airplane/{_model.AirplaneId}");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving checklist");
+            _errorMessage = $"Error saving: {ex.Message}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+
+    private void GoBack()
+    {
+        // Return to step 2 (airplane's checklists) or step 1 if no airplane is known
+        if (_model.AirplaneId > 0)
+            _nav.NavigateTo($"/admin/airplane/{_model.AirplaneId}");
+        else
+            _nav.NavigateTo("/admin");
+    }
+}

@@ -1,0 +1,114 @@
+@page "/admin"
+@rendermode InteractiveServer
+@using ECC.Core
+@using ECC.Data.Models
+@inject IChecklistAdminManager _admin
+@inject ILogger<ECC.Web.Components.Pages.Admin.Index> _logger
+@inject IDialogService _dialog
+@inject NavigationManager _nav
+
+<PageTitle>Administration - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-1">Administration</MudText>
+    <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+        Step 1 of 3 — Select an airplane or create a new one.
+    </MudText>
+
+    @if (_errorMessage != null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4" OnClose="@(() => _errorMessage = null)">@_errorMessage</MudAlert>
+    }
+
+    @if (_successMessage != null)
+    {
+        <MudAlert Severity="Severity.Success" Class="mb-4" OnClose="@(() => _successMessage = null)">@_successMessage</MudAlert>
+    }
+
+    <MudPaper Elevation="2" Class="pa-4">
+        <div class="d-flex justify-content-between align-center mb-3">
+            <MudText Typo="Typo.h6">Airplanes</MudText>
+            <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add"
+                       Href="/admin/airplane/new">
+                New airplane
+            </MudButton>
+        </div>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-3">
+            Click an airplane to manage its checklists.
+        </MudText>
+        <MudTable T="Airplane" Items="_airplanes" Hover="true" Dense="true" OnRowClick="@((TableRowClickEventArgs<Airplane> e) => SelectAirplane(e.Item))" RowStyle="cursor: pointer;">
+            <HeaderContent>
+                <MudTh>ID</MudTh>
+                <MudTh>Name</MudTh>
+                <MudTh>SimConnect</MudTh>
+                <MudTh>Actions</MudTh>
+            </HeaderContent>
+            <RowTemplate>
+                <MudTd DataLabel="ID">@context.AirplaneId</MudTd>
+                <MudTd DataLabel="Name">
+                    <MudText Color="Color.Primary">@context.AirplaneName</MudText>
+                </MudTd>
+                <MudTd DataLabel="SimConnect">@context.SimConnectName</MudTd>
+                <MudTd DataLabel="Actions" @onclick:stopPropagation="true">
+                    <MudIconButton Icon="@Icons.Material.Filled.Edit" Size="Size.Small" Color="Color.Primary"
+                                   Href="@($"/admin/airplane/{context.AirplaneId}/edit")" />
+                    <MudIconButton Icon="@Icons.Material.Filled.Delete" Size="Size.Small" Color="Color.Error"
+                                   OnClick="@(() => ConfirmDeleteAirplane(context))" />
+                </MudTd>
+            </RowTemplate>
+        </MudTable>
+    </MudPaper>
+</MudContainer>
+
+@code {
+    private List<Airplane> _airplanes = new();
+    private string? _errorMessage;
+    private string? _successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            _airplanes = await _admin.GetAirplanesAsync();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading airplanes");
+            _errorMessage = $"Error loading data: {ex.Message}";
+        }
+    }
+
+    private void SelectAirplane(Airplane airplane)
+    {
+        // Step 1 → Step 2: manage checklists for the selected airplane
+        _nav.NavigateTo($"/admin/airplane/{airplane.AirplaneId}");
+    }
+
+    private async Task ConfirmDeleteAirplane(Airplane airplane)
+    {
+        bool? confirmed = await _dialog.ShowMessageBox(
+            "Delete airplane",
+            $"Delete airplane '{airplane.AirplaneName}' and all its checklists? This cannot be undone.",
+            yesText: "Delete", cancelText: "Cancel");
+
+        if (confirmed == true)
+        {
+            try
+            {
+                await _admin.DeleteAirplaneAsync(airplane.AirplaneId);
+                _successMessage = $"Airplane '{airplane.AirplaneName}' deleted.";
+                await LoadData();
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Error deleting airplane");
+                _errorMessage = $"Error deleting airplane: {ex.Message}";
+            }
+        }
+    }
+}

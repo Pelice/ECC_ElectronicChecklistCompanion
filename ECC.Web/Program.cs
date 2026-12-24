@@ -1,6 +1,7 @@
 using ECC.Core;
 using ECC.Data;
 using ECC.Web.Components;
+using ECC.Web.ErrorHandling;
 using MudBlazor.Services;
 using Serilog;
 
@@ -20,6 +21,9 @@ try
         .AddInteractiveServerComponents();
 
     builder.Services.AddMudServices();
+
+    // Centralized error tracking
+    builder.Services.AddSingleton<ErrorTracker>();
 
     // Serilog: use Serilog as the logging provider
     builder.Host.UseSerilog();
@@ -44,12 +48,19 @@ try
     IChecklistManager checklistManager = new ChecklistSqlManager(sqliteStorage);
     builder.Services.AddSingleton<IChecklistManager>(checklistManager);
 
+    // Admin storage for CRUD operations
+    var adminStorage = new AdminStorageManager(storageFolder, databaseFileName);
+    builder.Services.AddSingleton<IAdminStorageManager>(adminStorage);
+    builder.Services.AddSingleton<IChecklistAdminManager, ChecklistAdminManager>();
+
     var app = builder.Build();
+
+    // Centralized error handling: catch unhandled exceptions and redirect to /error/{id}
+    app.UseCentralizedErrorHandling();
 
     // Configure the HTTP request pipeline.
     if (!app.Environment.IsDevelopment())
     {
-        app.UseExceptionHandler("/Error", createScopeForErrors: true);
         app.UseHsts();
     }
 

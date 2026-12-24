@@ -1,0 +1,108 @@
+@page "/admin/airplane/new"
+@page "/admin/airplane/{AirplaneId:int}/edit"
+@rendermode InteractiveServer
+@using ECC.Core
+@using ECC.Data.Models
+@inject IChecklistAdminManager _admin
+@inject NavigationManager _nav
+@inject ILogger<AirplaneEdit> _logger
+
+<PageTitle>@(IsNew ? "New airplane" : "Edit airplane") - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Medium" Class="mt-4">
+    <MudText Typo="Typo.h4" Class="mb-4">@(IsNew ? "New airplane" : $"Edit airplane #{AirplaneId}")</MudText>
+
+    @if (_errorMessage != null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    }
+
+    @if (_loaded)
+    {
+        <MudPaper Elevation="2" Class="pa-4">
+            <MudForm @ref="_form" @bind-IsValid="_isValid">
+                <MudTextField @bind-Value="_model.AirplaneName"
+                              Label="Airplane name"
+                              Required="true"
+                              RequiredError="Airplane name is required"
+                              Class="mb-4" />
+                <MudTextField @bind-Value="_model.SimConnectName"
+                              Label="SimConnect name (optional)"
+                              Class="mb-4" />
+
+                <div class="d-flex gap-2">
+                    <MudButton Variant="Variant.Filled" Color="Color.Primary"
+                               OnClick="Save" Disabled="@(!_isValid || _saving)">
+                        @(_saving ? "Saving..." : "Save")
+                    </MudButton>
+                    <MudButton Variant="Variant.Text" Color="Color.Secondary" Href="/admin">
+                        Cancel
+                    </MudButton>
+                </div>
+            </MudForm>
+        </MudPaper>
+    }
+    else
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public int? AirplaneId { get; set; }
+
+    private bool IsNew => AirplaneId == null;
+    private Airplane _model = new();
+    private MudForm _form = default!;
+    private bool _isValid;
+    private bool _loaded;
+    private bool _saving;
+    private string? _errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsNew)
+        {
+            _model = new Airplane();
+            _loaded = true;
+        }
+        else
+        {
+            _loaded = false;
+            var airplane = await _admin.GetAirplaneAsync(AirplaneId!.Value);
+            if (airplane != null)
+            {
+                _model = airplane;
+            }
+            else
+            {
+                _errorMessage = $"Airplane {AirplaneId} not found.";
+            }
+            _loaded = true;
+        }
+    }
+
+    private async Task Save()
+    {
+        await _form.Validate();
+        if (!_isValid) return;
+
+        _saving = true;
+        try
+        {
+            var saved = await _admin.SaveAirplaneAsync(_model);
+            // Step 1 → Step 2: go directly to the airplane's checklists
+            _nav.NavigateTo($"/admin/airplane/{saved.AirplaneId}");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error saving airplane");
+            _errorMessage = $"Error saving: {ex.Message}";
+        }
+        finally
+        {
+            _saving = false;
+        }
+    }
+}

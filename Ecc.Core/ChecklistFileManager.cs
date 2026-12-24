@@ -57,6 +57,12 @@ namespace ECC.Core
             return _airplanes;
         }
 
+        public async Task<List<Checklist>> GetChecklistsForAirplane(int airplaneId)
+        {
+            var airplaneData = _airplanes.FirstOrDefault(x => x.AirplaneId == airplaneId);
+            return airplaneData?.Checklist ?? new List<Checklist>();
+        }
+
         public async Task<Airplane?> GetChecklistForAirplane(int checklistId)
         {
             var airplaneData = _airplanes.Where(x => x.AirplaneId == checklistId).FirstOrDefault();

@@ -32,6 +32,26 @@ namespace ECC.Tests.Core
         }
 
         [Fact]
+        public async Task GetChecklistsForAirplane_CallsStorageWithCorrectId()
+        {
+            var mockStorage = new Mock<ISQLiteStorageManager>();
+            var expectedChecklists = new List<Checklist>
+            {
+                new Checklist { ChecklistId = 2, ChecklistName = "Normal procedures", AirplaneId = 3 }
+            };
+            mockStorage.Setup(s => s.GetAirplaneChecklistsListForAirplaneAsync(3))
+                .ReturnsAsync(expectedChecklists);
+
+            var manager = new ChecklistSqlManager(mockStorage.Object);
+
+            var result = await manager.GetChecklistsForAirplane(3);
+
+            Assert.Single(result);
+            Assert.Equal("Normal procedures", result[0].ChecklistName);
+            mockStorage.Verify(s => s.GetAirplaneChecklistsListForAirplaneAsync(3), Times.Once);
+        }
+
+        [Fact]
         public async Task GetChecklistForAirplane_CallsStorageWithCorrectId()
         {
             // Arrange

@@ -15,6 +15,12 @@
     }
     else
     {
+        <MudButton Variant="Variant.Text" Color="Color.Secondary"
+                   StartIcon="@Icons.Material.Filled.ArrowBack"
+                   Href="@($"/airplane/{airplaneData.AirplaneId}/checklists")" Class="mb-4">
+            Back to checklists
+        </MudButton>
+
         <MudPaper Elevation="2" Class="pa-4">
             <MudText Typo="Typo.h5" Class="mb-4">@airplaneData.AirplaneName</MudText>
             @if (_checklist != null && _checklist.Sections.Count > 0)

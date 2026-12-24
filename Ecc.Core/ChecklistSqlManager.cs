@@ -17,6 +17,11 @@ namespace ECC.Core
             return await _storage.GetAirplanesListAsync();
         }
 
+        public async Task<List<Checklist>> GetChecklistsForAirplane(int airplaneId)
+        {
+            return await _storage.GetAirplaneChecklistsListForAirplaneAsync(airplaneId);
+        }
+
         public async Task<Airplane?> GetChecklistForAirplane(int checklistId)
         {
             return await _storage.GetAirplaneCheclistDataAsync(checklistId);

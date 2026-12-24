@@ -1,0 +1,95 @@
+@page "/airplane/{AirplaneId:int}/checklists"
+@using ECC.Core
+@using ECC.Data.Models
+@inject IChecklistManager _manager
+@inject ILogger<AirplaneChecklistList> _logger
+
+<PageTitle>Checklists - ECC</PageTitle>
+
+<MudContainer MaxWidth="MaxWidth.Large" Class="mt-4">
+    @if (_errorMessage != null)
+    {
+        <MudAlert Severity="Severity.Error" Class="mb-4">@_errorMessage</MudAlert>
+    }
+
+    @if (_airplane != null)
+    {
+        <MudText Typo="Typo.h4" Class="mb-1">@_airplane.AirplaneName</MudText>
+        <MudText Typo="Typo.body2" Color="Color.Secondary" Class="mb-4">
+            Available checklists
+        </MudText>
+
+        @if (_checklists.Count == 0)
+        {
+            <MudAlert Severity="Severity.Info" Variant="Variant.Outlined">
+                No checklists available for this airplane.
+            </MudAlert>
+        }
+        else
+        {
+            <MudPaper Elevation="2" Class="pa-4">
+                <MudList T="string">
+                    @foreach (var checklist in _checklists)
+                    {
+                        <MudListItem T="string">
+                            <MudButton Variant="Variant.Filled"
+                                       Color="Color.Primary"
+                                       Href="@($"/checklist/{checklist.ChecklistId}")"
+                                       Class="ma-1">
+                                @checklist.ChecklistName
+                            </MudButton>
+                        </MudListItem>
+                    }
+                </MudList>
+            </MudPaper>
+        }
+
+        <MudButton Variant="Variant.Text" Color="Color.Secondary"
+                   StartIcon="@Icons.Material.Filled.ArrowBack" Href="/" Class="mt-4">
+            Back to airplanes
+        </MudButton>
+    }
+    else if (_loaded && _errorMessage == null)
+    {
+        <MudAlert Severity="Severity.Error">Airplane @AirplaneId not found.</MudAlert>
+        <MudButton Variant="Variant.Text" Href="/" Class="mt-4">Back to airplanes</MudButton>
+    }
+    else if (!_loaded)
+    {
+        <MudProgressCircular Indeterminate="true" />
+    }
+</MudContainer>
+
+@code {
+    [Parameter]
+    public int AirplaneId { get; set; }
+
+    private Airplane? _airplane;
+    private List<Checklist> _checklists = new();
+    private bool _loaded;
+    private string? _errorMessage;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        _loaded = false;
+        _errorMessage = null;
+        _airplane = null;
+        _checklists = new List<Checklist>();
+
+        try
+        {
+            var airplanes = await _manager.GetAvailableAirplaneChecklists();
+            _airplane = airplanes.FirstOrDefault(a => a.AirplaneId == AirplaneId);
+
+            if (_airplane != null)
+                _checklists = await _manager.GetChecklistsForAirplane(AirplaneId);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error loading checklists for airplane {AirplaneId}", AirplaneId);
+            _errorMessage = $"Error loading data: {ex.Message}";
+        }
+
+        _loaded = true;
+    }
+}

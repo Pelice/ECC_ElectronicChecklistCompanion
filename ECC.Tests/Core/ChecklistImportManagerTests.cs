@@ -50,7 +50,7 @@ namespace ECC.Tests.Core
         }
 
         [Fact]
-        public async Task ImportExcel_ReadsWorksheet()
+        public async Task ImportExcel_AsyncOnlyStream_ReadsWorksheet()
         {
             using var workbook = new XLWorkbook();
             var worksheet = workbook.Worksheets.Add("Checklist");
@@ -63,9 +63,10 @@ namespace ECC.Tests.Core
             worksheet.Cell(2, 3).Value = "Starter";
             worksheet.Cell(2, 4).Value = true;
 
-            using var stream = new MemoryStream();
-            workbook.SaveAs(stream);
-            stream.Position = 0;
+            using var memory = new MemoryStream();
+            workbook.SaveAs(memory);
+            memory.Position = 0;
+            using var stream = new AsyncOnlyReadStream(memory);
 
             var result = await _manager.ImportChecklistAsync(stream, "checklist.xlsx", 7);
 
@@ -144,6 +145,72 @@ namespace ECC.Tests.Core
         {
             using var stream = new MemoryStream(Encoding.UTF8.GetBytes(csv));
             return await _manager.ImportChecklistAsync(stream, fileName, 7);
+        }
+
+        private sealed class AsyncOnlyReadStream : Stream
+        {
+            private readonly Stream _inner;
+
+            public AsyncOnlyReadStream(Stream inner)
+            {
+                _inner = inner;
+            }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override void Flush()
+            {
+            }
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                throw new NotSupportedException("Synchronous reads are not supported.");
+            }
+
+            public override int Read(Span<byte> buffer)
+            {
+                throw new NotSupportedException("Synchronous reads are not supported.");
+            }
+
+            public override Task<int> ReadAsync(
+                byte[] buffer,
+                int offset,
+                int count,
+                CancellationToken cancellationToken)
+            {
+                return _inner.ReadAsync(buffer, offset, count, cancellationToken);
+            }
+
+            public override ValueTask<int> ReadAsync(
+                Memory<byte> buffer,
+                CancellationToken cancellationToken = default)
+            {
+                return _inner.ReadAsync(buffer, cancellationToken);
+            }
+
+            public override long Seek(long offset, SeekOrigin origin)
+            {
+                throw new NotSupportedException();
+            }
+
+            public override void SetLength(long value)
+            {
+                throw new NotSupportedException();
+            }
+
+            public override void Write(byte[] buffer, int offset, int count)
+            {
+                throw new NotSupportedException();
+            }
         }
     }
 }

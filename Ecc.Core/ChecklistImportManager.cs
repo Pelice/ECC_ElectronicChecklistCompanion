@@ -68,6 +68,12 @@ namespace ECC.Core
             if (airplaneId <= 0)
                 throw new ArgumentOutOfRangeException(nameof(airplaneId), "A valid airplane is required.");
 
+            // Blazor upload streams support asynchronous reads only, while the parsers read synchronously.
+            using var bufferedContent = new MemoryStream();
+            await content.CopyToAsync(bufferedContent);
+            bufferedContent.Position = 0;
+            content = bufferedContent;
+
             List<ChecklistImportRow> rows;
             var extension = Path.GetExtension(fileName);
 
